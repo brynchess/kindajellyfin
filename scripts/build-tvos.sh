@@ -18,11 +18,18 @@ npm exec -- expo prebuild --clean --platform ios --no-install
 
 out="$PWD/build"
 mkdir -p "$out/ipa/Payload"
-xcodebuild -workspace ios/kindajellyfin.xcworkspace -scheme kindajellyfin -configuration Release \
+# Kod wyjścia xcodebuild decyduje o wyniku: po błędzie w Podach katalog .app i tak może istnieć.
+if ! xcodebuild -workspace ios/kindajellyfin.xcworkspace -scheme kindajellyfin -configuration Release \
   -destination 'generic/platform=tvOS' -derivedDataPath "$out/derived" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee "$out/build.log" | grep -E "error:|BUILD" || true
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > "$out/build.log" 2>&1; then
+  grep -E "error:|BUILD FAILED" "$out/build.log" | sort -u | head -50 || true
+  echo "Build nie powiódł się. Pełny log: $out/build.log" >&2
+  exit 1
+fi
 app="$out/derived/Build/Products/Release-appletvos/kindajellyfin.app"
-[ -d "$app" ] || { echo "Build nie powiódł się. Pełny log: $out/build.log" >&2; exit 1; }
+for part in kindajellyfin main.jsbundle Info.plist; do
+  [ -s "$app/$part" ] || { echo "Paczka jest niekompletna: brak $part" >&2; exit 1; }
+done
 ditto "$app" "$out/ipa/Payload/kindajellyfin.app"
 (cd "$out/ipa" && zip -qry ../kindajellyfin-tvos.ipa Payload)
 echo "Gotowe: $out/kindajellyfin-tvos.ipa"
