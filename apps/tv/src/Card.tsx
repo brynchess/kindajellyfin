@@ -1,10 +1,9 @@
-import type { Item, Jellyfin } from '@kinda/core'
+import { cardImage, episodeLabel, heading, left, minutes, toneOf, type Item, type Jellyfin } from '@kinda/core'
 import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { memo } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { Check, Play } from './icons'
-import { cardImage, episodeLabel, heading, left, minutes, toneOf } from './media'
 import { dark, ink, soft, text, u } from './theme'
 import { Focusable, type FocusTarget } from './ui'
 

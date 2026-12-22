@@ -1,10 +1,8 @@
-import { Browser, defaultTone, qualityLabel, sortLabel, stateLabel, type BrowseQuery, type Item, type Jellyfin, type Quality, type Sort, type Tone, type WatchState } from '@kinda/core'
+import { Browser, defaultTone, qualityLabel, sortLabel, stateLabel, toneOf, type Art, type BrowseQuery, type Choice, type Item, type Jellyfin, type Quality, type Sort, type Tone, type WatchState } from '@kinda/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, FlatList, StyleSheet, Text, TextInput, TVFocusGuideView, View } from 'react-native'
-import type { Art } from './App'
 import { Card } from './Card'
-import { toneOf } from './media'
-import { Sheet, type Choice } from './Sheet'
+import { Sheet } from './Sheet'
 import { edge, glass, ink, soft, text, topBar, u, W } from './theme'
 import { Button, Message, type FocusTarget } from './ui'
 

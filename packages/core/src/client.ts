@@ -1,5 +1,6 @@
+import { cleanCue, type Cue } from './cues'
 import { subtitleFormat } from './playback'
-import { toTicks, type Item, type MediaSource, type MediaStream, type PlaybackInfo, type Segment, type Trickplay, type User, type UserConfig } from './types'
+import { toSeconds, toTicks, type Item, type MediaSource, type MediaStream, type PlaybackInfo, type Segment, type Trickplay, type User, type UserConfig } from './types'
 
 export type Device = { app: string; version: string; name: string; id: string }
 export type Session = { server: string; serverName?: string; token: string; user: User }
@@ -7,6 +8,9 @@ export class ApiError extends Error {
   constructor(readonly status: number, path: string) { super(`Serwer odpowiedział ${status} na ${path}`) }
 }
 export type Query = Record<string, string | number | boolean | undefined>
+
+/** Ile pracy bierze na siebie serwer: 0 nic, jeśli się da, 1 przepakowanie, 2 pełne przeliczenie. */
+export type ServerHelp = 0 | 1 | 2
 
 /** Dopuszcza adres bez protokołu i z końcowym ukośnikiem; ścieżka bazowa zostaje. */
 export const normalizeServer = (raw: string) => {
@@ -63,11 +67,12 @@ export class Jellyfin {
     return this.server + path + (q ? (path.includes('?') ? '&' : '?') + q : '')
   }
 
-  private async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, query?: Query, body?: unknown): Promise<T> {
+  private async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, query?: Query, body?: unknown, keepalive?: boolean): Promise<T> {
     const res = await fetch(this.url(path, query), {
       method,
       headers: { ...this.headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
+      ...(keepalive ? { keepalive } : {}),
     })
     if (!res.ok) throw new ApiError(res.status, path)
     const text = await res.text()
@@ -143,10 +148,12 @@ export class Jellyfin {
   trickplayUrl(itemId: string, sourceId: string, t: Trickplay, sheet: number) { return this.url(`/Videos/${itemId}/Trickplay/${t.Width}/${sheet}.jpg`, { mediaSourceId: sourceId }) }
   subtitleUrl(itemId: string, sourceId: string, s: MediaStream) { return this.url(`/Videos/${itemId}/${sourceId}/Subtitles/${s.Index}/0/Stream.${subtitleFormat(s)}`) }
   async segments(id: string) { return (await this.call<{ Items: Segment[] }>('GET', `/MediaSegments/${id}`)).Items }
-  playbackInfo(id: string, profile: unknown, opts: { sourceId?: string; audio?: number; subtitle?: number; startSeconds?: number } = {}) {
+  playbackInfo(id: string, profile: unknown, opts: { sourceId?: string; audio?: number; subtitle?: number; startSeconds?: number; maxBitrate?: number; help?: ServerHelp } = {}) {
+    const help = opts.help ?? 0
     return this.call<PlaybackInfo>('POST', `/Items/${id}/PlaybackInfo`, { userId: this.uid }, {
       UserId: this.uid, DeviceProfile: profile, MediaSourceId: opts.sourceId, AudioStreamIndex: opts.audio, SubtitleStreamIndex: opts.subtitle,
-      StartTimeTicks: toTicks(opts.startSeconds ?? 0), EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true,
+      StartTimeTicks: toTicks(opts.startSeconds ?? 0), EnableDirectPlay: help < 1, EnableDirectStream: help < 2, EnableTranscoding: true,
+      MaxStreamingBitrate: opts.maxBitrate, ...(help > 1 ? { AllowVideoStreamCopy: false, AllowAudioStreamCopy: false } : {}),
     })
   }
   /** Oryginalny plik, gdy urządzenie go obsłuży; w przeciwnym razie strumień przygotowany przez serwer. */
@@ -159,6 +166,16 @@ export class Jellyfin {
     return this.call<void>('POST', path, {}, {
       ItemId: s.itemId, MediaSourceId: s.sourceId, PlaySessionId: s.playSessionId, PositionTicks: toTicks(s.seconds), IsPaused: !!s.paused,
       AudioStreamIndex: s.audio, SubtitleStreamIndex: s.subtitle, CanSeek: true, PlayMethod: s.direct === false ? 'Transcode' : 'DirectPlay',
-    })
+    }, event === 'stop') // zamykana karta przeglądarki ma jeszcze zdążyć zapisać postęp
   }
+  /** Kończy przygotowywanie strumienia, żeby serwer nie przeliczał filmu, którego nikt nie ogląda. */
+  stopEncoding(playSessionId: string) { return this.call<void>('DELETE', '/Videos/ActiveEncodings', { deviceId: this.device.id, playSessionId }, undefined, true) }
+  /** Adres z tokenem, dla miejsc, w których przeglądarka nie pozwala dodać nagłówka, np. obrazków. */
+  signed(url: string) { return this.session ? `${url}${url.includes('?') ? '&' : '?'}ApiKey=${encodeURIComponent(this.session.token)}` : url }
+  /** Napisy tekstowe dowolnego formatu, zamienione przez serwer na listę kwestii. */
+  async cues(itemId: string, sourceId: string, index: number): Promise<Cue[]> {
+    const r = await this.call<{ TrackEvents?: { StartPositionTicks: number; EndPositionTicks: number; Text: string }[] }>('GET', `/Videos/${itemId}/${sourceId}/Subtitles/${index}/0/Stream.js`)
+    return (r.TrackEvents ?? []).map((e) => ({ start: toSeconds(e.StartPositionTicks), end: toSeconds(e.EndPositionTicks), ...cleanCue(e.Text) })).filter((c) => c.text).sort((a, b) => a.start - b.start)
+  }
+  pgsUrl(itemId: string, sourceId: string, index: number) { return this.url(`/Videos/${itemId}/${sourceId}/Subtitles/${index}/0/Stream.pgssub`) }
 }

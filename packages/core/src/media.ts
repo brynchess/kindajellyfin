@@ -1,5 +1,9 @@
-import { toneFromBlurhash, toSeconds, type Item, type Jellyfin, type Tone } from '@kinda/core'
-import type { Art } from './App'
+import type { Jellyfin } from './client'
+import { toneFromBlurhash, type Tone } from './tone'
+import { toSeconds, type Item } from './types'
+
+/** Tło ekranu: zdjęcie i pasująca do niego barwa. */
+export type Art = { uri?: string; tone: Tone }
 
 type Picture = { id: string; kind: 'Backdrop' | 'Primary'; tag: string }
 function picture(item: Item): Picture | undefined {

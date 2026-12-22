@@ -1,7 +1,6 @@
-import { chapterAt, toSeconds, trickplayThumb, type Chapter, type Trickplay } from '@kinda/core'
+import { chapterAt, clock, toSeconds, trickplayThumb, type Chapter, type Trickplay } from '@kinda/core'
 import { Image } from 'expo-image'
 import { StyleSheet, Text, TVFocusGuideView, View } from 'react-native'
-import { clock } from './pickers'
 import { edge, ink, text, u, W } from './theme'
 import { Focusable, useTone } from './ui'
 

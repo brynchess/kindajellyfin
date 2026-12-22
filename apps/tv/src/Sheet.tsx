@@ -1,11 +1,10 @@
+import type { Choice } from '@kinda/core'
 import { LinearGradient } from 'expo-linear-gradient'
 import type { ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, TVFocusGuideView, View } from 'react-native'
 import { Check } from './icons'
 import { dark, ink, text, u } from './theme'
 import { Focusable, panelColor, Rise, useTone } from './ui'
-
-export type Choice = { key: string; label: string; tags?: string[]; exact?: string; note?: string; on: boolean; pick: () => void }
 
 /** Panel z prawej. Przewodnik zamyka fokus w środku, żeby strzałka nie uciekła na ekran pod spodem. */
 export function Sheet({ title, choices, footer }: { title: string; choices: Choice[]; footer?: ReactNode }) {

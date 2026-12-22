@@ -1,5 +1,9 @@
-import { carryTracks, chapterAt, describeAudio, describeSubtitle, describeVersion, playable, toSeconds, type Chapter, type MediaSource } from '@kinda/core'
-import type { Choice } from './Sheet'
+import { carryTracks, chapterAt, playable } from './playback'
+import { describeAudio, describeSubtitle, describeVersion } from './tracks'
+import { toSeconds, type Chapter, type MediaSource } from './types'
+
+/** Pozycja na liście wyboru. */
+export type Choice = { key: string; label: string; exact?: string; note?: string; tags?: string[]; on: boolean; pick: () => void }
 
 export type Picked = { sourceId: string; audio?: number; subtitle?: number }
 export type Panel = 'version' | 'audio' | 'subtitle'

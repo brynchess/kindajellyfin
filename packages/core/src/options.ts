@@ -1,4 +1,7 @@
-import type { SegmentAction, Settings, ShelfLook, SubtitleMode, SubtitleStyle } from '@kinda/core'
+import type { SegmentAction } from './segments'
+import type { Settings, SubtitleStyle } from './settings'
+import type { ShelfLook } from './shelf'
+import type { SubtitleMode } from './types'
 
 /** Wartości list wyboru, wspólne dla ustawień i odtwarzacza. */
 export const RATES = [[0.75, '0,75×'], [1, 'Normalne'], [1.1, '1,1×'], [1.25, '1,25×'], [1.5, '1,5×'], [2, '2×']] as const

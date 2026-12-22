@@ -1,4 +1,4 @@
-import { defaultSettings, defaultTone, Jellyfin, readShelfLink, toSeconds, type Device, type Item, type Settings, type ShelfLink, type Tone, type UserConfig } from '@kinda/core'
+import { defaults, defaultSettings, defaultTone, Jellyfin, readShelfLink, toSeconds, type Art, type Device, type Item, type Settings, type ShelfLink, type UserConfig } from '@kinda/core'
 import { useFonts } from 'expo-font'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, BackHandler, Linking, StyleSheet, TVEventControl, View } from 'react-native'
@@ -7,7 +7,6 @@ import { Home } from './Home'
 import { Library } from './Library'
 import { Login } from './Login'
 import { PlayerScreen, type PlayRequest } from './PlayerScreen'
-import { defaults } from './pickers'
 import { Profiles } from './Profiles'
 import { SettingsScreen } from './SettingsScreen'
 import { device as loadDevice, loadSettings, openProfile, profileKey, profiles as loadProfiles, refreshShelf, saveProfile, saveSettings, saveShelf, type Profile } from './store'
@@ -16,7 +15,6 @@ import { TopBar, type Tab } from './TopBar'
 import { Backdrop, ToneContext } from './ui'
 
 type Route = { name: 'library'; view?: Item; person?: Item } | { name: 'settings' } | { name: 'details'; id: string } | { name: 'player'; play: PlayRequest }
-export type Art = { uri?: string; tone: Tone }
 
 export function App() {
   const [fontsReady, fontsFailed] = useFonts(fonts)
