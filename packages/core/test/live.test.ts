@@ -1,6 +1,6 @@
 /** Sprawdza klienta na prawdziwym serwerze; domyślnie na publicznym demo Jellyfina. Zmienne: JELLYFIN_URL, JELLYFIN_USER, JELLYFIN_PASSWORD. */
 import { beforeAll, expect, it } from 'vitest'
-import { Browser, describeVersion, Jellyfin, nativePlayerProfile, toneFromBlurhash, type Item } from '../src'
+import { Browser, describeVersion, Jellyfin, nativePlayerProfile, toneFromBlurhash, trickplayFor, type Item } from '../src'
 
 declare const process: { env: Record<string, string | undefined> }
 const { JELLYFIN_URL = 'https://demo.jellyfin.org/stable', JELLYFIN_USER = 'demo', JELLYFIN_PASSWORD = '' } = process.env
@@ -74,4 +74,19 @@ it.skipIf(!!process.env.JELLYFIN_URL)('zmienia ulubione i obejrzane', async () =
   expect((await jf.setFavorite(movie.Id, false)).IsFavorite).toBe(false)
   expect((await jf.setPlayed(movie.Id, true)).Played).toBe(true)
   expect((await jf.setPlayed(movie.Id, false)).Played).toBe(false)
+}, 30_000)
+it('czyta sezony, miniatury i ustawienia konta', async () => {
+  const shows = (await jf.views()).find((v) => v.CollectionType === 'tvshows')
+  const series = shows && (await new Browser(jf, { view: shows }).next())[0]
+  if (series) {
+    const seasons = await jf.seasons(series.Id)
+    expect((await jf.episodes(series.Id, seasons[0]!.Id)).length).toBeGreaterThan(0)
+    await expect(jf.nextUp(1, series.Id)).resolves.toBeInstanceOf(Array)
+  }
+  const full = await jf.item(movie.Id)
+  const source = full.MediaSources![0]!, t = trickplayFor(full, source.Id)
+  if (t) expect((await fetch(jf.trickplayUrl(full.Id, source.Id, t, 0), { headers: jf.headers })).headers.get('content-type')).toBe('image/jpeg')
+  const person = full.People?.[0]
+  if (person) expect((await new Browser(jf, { person: person.Id }).next()).map((i) => i.Id)).toContain(movie.Id)
+  expect(await jf.config()).toHaveProperty('SubtitleMode')
 }, 30_000)

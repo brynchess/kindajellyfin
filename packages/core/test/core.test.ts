@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeSegment, Browser, qualitiesOf, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, serverCandidates, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
+import { activeSegment, Browser, carryTracks, chapterAt, defaultSettings, playable, qualitiesOf, readSettings, trickplayFor, trickplayThumb, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, serverCandidates, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
 
 const sub = (Index: number, x: Partial<MediaStream> = {}): MediaStream => ({ Index, Type: 'Subtitle', IsTextSubtitleStream: true, ...x })
 const seg = (Type: Segment['Type'], a: number, b: number): Segment => ({ Type, StartTicks: toTicks(a), EndTicks: toTicks(b) })
@@ -112,5 +112,31 @@ describe('przeglądanie', () => {
     await expect(b.next()).rejects.toThrow('sieć')
     expect((await b.next()).length).toBe(1)
     expect(calls.map((c) => c.startIndex)).toEqual([0, 0])
+  })
+})
+describe('odtwarzanie', () => {
+  const t = { Width: 320, Height: 180, TileWidth: 10, TileHeight: 10, ThumbnailCount: 250, Interval: 10_000 }
+  it.each([[0, 0, 0, 0], [115, 0, 320, 180], [1005, 1, 0, 0], [99_999, 2, 2880, 720]])('miniatura w %i s', (s, sheet, x, y) => expect(trickplayThumb(t, s)).toMatchObject({ sheet, x, y }))
+  it('bierze miniatury właściwej wersji', () => {
+    const item = { Id: 'a', Name: '', Type: 'Movie', Trickplay: { v: { 640: { ...t, Width: 640 }, 320: t } } }
+    expect(trickplayFor(item, 'v')?.Width).toBe(320)
+    expect(trickplayFor(item, 'inna')).toBeUndefined()
+  })
+  it('znajduje rozdział', () => {
+    const c = [0, 60, 120].map((s) => ({ StartPositionTicks: toTicks(s) }))
+    expect([chapterAt(c, 59), chapterAt(c, 60), chapterAt([], 5)]).toEqual([0, 1, -1])
+  })
+  const audio = (Index: number, Language: string, Title?: string): MediaStream => ({ Index, Type: 'Audio', Language, Title })
+  it('przenosi wybór ścieżek na następny odcinek', () => {
+    const a = { Id: 'a', MediaStreams: [audio(1, 'eng'), audio(2, 'pol', 'Lektor'), sub(3, { Language: 'pol' })] }
+    const b = { Id: 'b', DefaultAudioStreamIndex: 1, DefaultSubtitleStreamIndex: 4, MediaStreams: [audio(1, 'eng'), audio(2, 'pol', 'Dubbing'), audio(3, 'pol', 'Lektor PL'), sub(4, { Language: 'eng' }), sub(5, { Language: 'pol', IsForced: true }), sub(6, { Language: 'pl' })] }
+    expect(carryTracks(a, { audio: 2, subtitle: 3 }, b)).toEqual({ audio: 3, subtitle: 6 })
+    expect(carryTracks(a, { audio: 1, subtitle: -1 }, b)).toEqual({ audio: 1, subtitle: -1 })
+    expect(carryTracks(b, { audio: 3, subtitle: 5 }, { ...a, DefaultAudioStreamIndex: 1 })).toEqual({ audio: 2, subtitle: undefined })
+  })
+  it('pomija graficzne napisy z osobnego pliku', () => expect([sub(1, { IsExternal: true }), sub(2, { IsExternal: true, IsTextSubtitleStream: false }), sub(3, { IsTextSubtitleStream: false })].map(playable)).toEqual([true, false, true]))
+  it('uzupełnia stare i uszkodzone ustawienia', () => {
+    expect(readSettings('{"segments":{"Intro":"skip"}}')).toEqual({ ...defaultSettings, segments: { ...defaultSettings.segments, Intro: 'skip' } })
+    expect([readSettings('zepsute'), readSettings('null'), readSettings()]).toEqual([defaultSettings, defaultSettings, defaultSettings])
   })
 })

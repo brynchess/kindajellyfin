@@ -1,4 +1,5 @@
-import { toTicks, type Item, type MediaSource, type PlaybackInfo, type Segment, type User } from './types'
+import { subtitleFormat } from './playback'
+import { toTicks, type Item, type MediaSource, type MediaStream, type PlaybackInfo, type Segment, type Trickplay, type User, type UserConfig } from './types'
 
 export type Device = { app: string; version: string; name: string; id: string }
 export type Session = { server: string; serverName?: string; token: string; user: User }
@@ -99,8 +100,8 @@ export class Jellyfin {
   async resumable(limit = 16) {
     return (await this.call<{ Items: Item[] }>('GET', '/UserItems/Resume', { userId: this.uid, limit, mediaTypes: 'Video', ...LIST })).Items
   }
-  async nextUp(limit = 16) {
-    return (await this.call<{ Items: Item[] }>('GET', '/Shows/NextUp', { userId: this.uid, limit, ...LIST, enableResumable: false })).Items
+  async nextUp(limit = 16, seriesId?: string) {
+    return (await this.call<{ Items: Item[] }>('GET', '/Shows/NextUp', { userId: this.uid, limit, seriesId, ...LIST, enableResumable: !!seriesId })).Items
   }
   latest(parentId: string, limit = 20) { return this.call<Item[]>('GET', '/Items/Latest', { userId: this.uid, parentId, limit, ...LIST }) }
   /** Ogólne zapytanie o listę; `fields` dopisuje się do domyślnych pól. */
@@ -120,11 +121,27 @@ export class Jellyfin {
   async episodes(seriesId: string, seasonId?: string) {
     return (await this.call<{ Items: Item[] }>('GET', `/Shows/${seriesId}/Episodes`, { userId: this.uid, seasonId, ...LIST })).Items
   }
+  async seasons(seriesId: string) { return (await this.call<{ Items: Item[] }>('GET', `/Shows/${seriesId}/Seasons`, { userId: this.uid, ...LIST })).Items }
+  async inCollection(id: string) { return (await this.items({ parentId: id, sortBy: 'PremiereDate,SortName' })).Items }
+  async favorites(limit = 20) {
+    return (await this.items({ recursive: true, isFavorite: true, includeItemTypes: 'Movie,Series', sortBy: 'SortName', limit })).Items
+  }
   image(id: string, kind: 'Primary' | 'Backdrop' | 'Logo', tag?: string, maxWidth = 1920) {
     return this.url(`/Items/${id}/Images/${kind}`, { tag, maxWidth, quality: 85 })
   }
 
+  // Ustawienia konta
+  async config() { return (await this.call<User>('GET', '/Users/Me')).Configuration ?? {} }
+  /** Serwer zastępuje cały zestaw, więc najpierw czytamy bieżący, żeby nie skasować ustawień z innych klientów. */
+  async saveConfig(change: UserConfig) {
+    const next: UserConfig = { ...(await this.config()), ...change }
+    await this.call<void>('POST', '/Users/Configuration', { userId: this.uid }, next)
+    return next
+  }
+
   // Odtwarzanie
+  trickplayUrl(itemId: string, sourceId: string, t: Trickplay, sheet: number) { return this.url(`/Videos/${itemId}/Trickplay/${t.Width}/${sheet}.jpg`, { mediaSourceId: sourceId }) }
+  subtitleUrl(itemId: string, sourceId: string, s: MediaStream) { return this.url(`/Videos/${itemId}/${sourceId}/Subtitles/${s.Index}/0/Stream.${subtitleFormat(s)}`) }
   async segments(id: string) { return (await this.call<{ Items: Segment[] }>('GET', `/MediaSegments/${id}`)).Items }
   playbackInfo(id: string, profile: unknown, opts: { sourceId?: string; audio?: number; subtitle?: number; startSeconds?: number } = {}) {
     return this.call<PlaybackInfo>('POST', `/Items/${id}/PlaybackInfo`, { userId: this.uid }, {

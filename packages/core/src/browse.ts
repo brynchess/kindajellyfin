@@ -4,7 +4,7 @@ import type { Item, MediaSource } from './types'
 export type Quality = '4k' | 'dv' | 'hdr10plus' | 'hdr' | 'atmos' | 'truehd' | 'ass' | 'pgs'
 export type Sort = 'name' | 'added' | 'year' | 'rating'
 export type WatchState = 'unplayed' | 'played' | 'favorite'
-export type BrowseQuery = { view?: Pick<Item, 'Id' | 'CollectionType'>; search?: string; sort?: Sort; genre?: string; state?: WatchState; quality?: Quality }
+export type BrowseQuery = { view?: Pick<Item, 'Id' | 'CollectionType'>; person?: string; search?: string; sort?: Sort; genre?: string; state?: WatchState; quality?: Quality }
 
 export const qualityLabel: Record<Quality, string> = {
   '4k': '4K', dv: 'Dolby Vision', hdr10plus: 'HDR10+', hdr: 'Dowolny HDR', atmos: 'Dolby Atmos', truehd: 'Dolby TrueHD', ass: 'Napisy ASS', pgs: 'Napisy PGS',
@@ -56,7 +56,7 @@ export class Browser {
 
   async next(): Promise<Item[]> {
     if (this.done) return []
-    const { view, search, sort = 'name', genre, state, quality } = this.query
+    const { view, person, search, sort = 'name', genre, state, quality } = this.query
     const series = view?.CollectionType === 'tvshows'
     const bySeason = Browser.bySeason(this.query)
     const filters: Query = {
@@ -66,11 +66,11 @@ export class Browser {
     const inspect = !!quality && quality !== '4k'
     const limit = inspect ? Math.min(this.pageSize, 50) : this.pageSize
     const page = await this.jf.items({
-      parentId: view?.Id, recursive: true, collapseBoxSetItems: false, startIndex: this.seen, limit, searchTerm: search,
+      parentId: view?.Id, recursive: true, collapseBoxSetItems: false, startIndex: this.seen, limit, searchTerm: search, personIds: person,
       is4K: quality === '4k' || undefined, fields: inspect ? 'MediaSources' : undefined, enableTotalRecordCount: this.total === undefined,
       ...(bySeason
         ? { includeItemTypes: 'Episode', indexNumber: 1, sortBy: 'SeriesSortName,ParentIndexNumber' }
-        : { includeItemTypes: view?.CollectionType === 'movies' ? 'Movie' : series ? 'Series' : 'Movie,Series', ...filters, ...(search ? {} : SORT(sort, series)) }),
+        : { includeItemTypes: view?.CollectionType === 'movies' ? 'Movie' : series ? 'Series' : view?.CollectionType === 'boxsets' ? 'BoxSet' : 'Movie,Series', ...filters, ...(search ? {} : SORT(sort, series)) }),
     })
     let found = inspect ? page.Items.filter((i) => i.MediaSources?.some((s) => qualitiesOf(s).has(quality))) : page.Items
     if (bySeason) {
