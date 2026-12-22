@@ -4,6 +4,7 @@ Nowy interfejs dla Jellyfina: przeglądarka, Apple TV i Android TV. Plan: [docs/
 
 ```
 packages/core   klient Jellyfina i wspólna logika
+apps/web        strona w przeglądarce (React), obraz Dockera z nginx
 apps/tv         aplikacja na Apple TV (React Native), odtwarzacz w modules/kinda-player
 mockup          wzorzec wyglądu
 ```
@@ -14,12 +15,23 @@ npm run test:live          # publiczne demo Jellyfina albo JELLYFIN_URL, JELLYFI
 scripts/build-tvos.sh      # na macOS: niepodpisana paczka IPA
 ```
 
-`mockup/` to klikalna makieta na przykładowych danych, bez połączenia z serwerem. Każdy tytuł odtwarza ten sam zwiastun, a napisy w odtwarzaczu są przykładowe.
-
-Sterowanie: strzałki, Enter, Esc lub Backspace.
+## Strona
 
 ```sh
-docker compose up -d --build        # podgląd
+docker compose up -d --build        # podgląd na porcie 8080
+```
+
+Na serwerze domowym działa gotowy obraz, [deploy/web/compose.yaml](deploy/web/compose.yaml). Zmienna `JELLYFIN_URL` to adres Jellyfina widziany z kontenera: strona przekazuje wtedy do niego cały ruch, więc wystarcza jedna subdomena, a przeglądarka nie pyta o adres. Bez tej zmiennej adres serwera wpisuje się przy logowaniu.
+
+Klawisze w odtwarzaczu: spacja lub K pauza, strzałki albo J i L przewijanie, F pełny ekran, M wyciszenie, Esc powrót.
+
+Nowy obraz: `scripts/publish-github.sh web-v0.1.0`.
+
+## Makieta
+
+`mockup/` to klikalna makieta na przykładowych danych, bez połączenia z serwerem. Każdy tytuł odtwarza ten sam zwiastun, a napisy w odtwarzaczu są przykładowe.
+
+```sh
 cd mockup && npm ci && npm test     # testy rozpoznawania napisów i wersji
 ```
 

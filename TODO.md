@@ -10,7 +10,8 @@
 - [x] Ikona i Top Shelf dla tvOS (scripts/make-icons.py)
 - [x] Atvloadly uruchomione na TrueNAS (deploy/atvloadly)
 - [x] Atvloadly: parowanie telewizora, Apple ID, instalacja, sprawdzone automatyczne odnowienie
-- [ ] Próba na prawdziwych plikach: Dolby Vision 7 i 8, HDR10, Atmos E-AC-3 i TrueHD, ASS, PGS
+- [x] Próba na prawdziwych plikach: Dolby Vision 7 i 8, HDR10, Atmos E-AC-3, TrueHD
+- [ ] Próba na prawdziwych plikach: napisy ASS i PGS
 
 ## Faza 2: pierwsza wersja Apple TV
 - [x] Zewnętrzne pliki napisów, opóźnienie i wygląd napisów
@@ -27,9 +28,12 @@
 - [ ] Sprawdzić na telewizorze v0.4.0 i v0.5.1 według TODO-TESTY.md
 
 ## Web
-- [ ] apps/web według makiety, na wspólnym packages/core
-- [ ] Odtwarzacz w przeglądarce: pliki wprost, a resztę przepakowuje lub transkoduje Jellyfin
-- [ ] Kontener i wdrożenie obok Jellyfina
+- [x] apps/web według makiety, na wspólnym packages/core
+- [x] Odtwarzacz w przeglądarce: pliki wprost, a resztę przepakowuje lub transkoduje Jellyfin
+- [x] Kontener obok Jellyfina (deploy/web) i obraz budowany na GitHubie
+- [ ] Instalacja na TrueNAS i subdomena (operator)
+- [ ] Próba na prawdziwych plikach w Safari i na iPhonie, także HEVC i Dolby Vision
+- [ ] Napisy ASS z pełnym stylem; teraz sam tekst, z położeniem u góry i kursywą
 
 ## Napisy
 - [ ] Wtyczka serwera: wykrywanie języka po treści (algorytm i testy w mockup/src/smart)

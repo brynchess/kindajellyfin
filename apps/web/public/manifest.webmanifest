@@ -1,0 +1,1 @@
+{ "name": "kindajellyfin", "short_name": "kindajellyfin", "start_url": "/", "display": "standalone", "background_color": "#17131a", "theme_color": "#17131a", "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }] }

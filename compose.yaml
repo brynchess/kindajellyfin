@@ -1,6 +1,11 @@
 services:
   web:
-    build: ./mockup
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
     restart: unless-stopped
+    environment:
+      # Pusty: adres serwera wpisuje się przy logowaniu.
+      JELLYFIN_URL: ${JELLYFIN_URL:-}
     ports:
       - "8080:80"

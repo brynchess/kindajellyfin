@@ -1,0 +1,10 @@
+# Strona kindajellyfin obok Jellyfina. TrueNAS: Apps → Discover → Custom App → Install via YAML.
+services:
+  web:
+    image: ghcr.io/brynchess/kindajellyfin-web:latest
+    restart: unless-stopped
+    environment:
+      # Adres Jellyfina widziany z tego kontenera; „localhost” tu nie zadziała. Przeglądarka łączy się wyłącznie ze stroną, a ta przekazuje ruch dalej.
+      JELLYFIN_URL: http://adres-truenas:8096
+    ports:
+      - "8097:80"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Wysyła publiczną kopię na GitHuba: bez grafik makiety i z adresem noreply zamiast prywatnego e-maila.
-# Użycie: scripts/publish-github.sh main | test | v0.1.0   (test i v* uruchamiają build Apple TV)
+# Użycie: scripts/publish-github.sh main | test | v0.1.0 | web-v0.1.0   (test i v* uruchamiają build Apple TV, web-v* obraz strony)
 set -euo pipefail
 target="${1:?podaj main, test albo numer wersji, np. v0.1.0}"
 remote="${GITHUB_REMOTE:-git@github.com:brynchess/kindajellyfin.git}"
@@ -25,7 +25,7 @@ if [ -n "$(git log --format= --name-only -- mockup/public)" ]; then echo "W hist
 case "$target" in
   main) git push "$remote" HEAD:refs/heads/main ;;
   test) git push "$remote" HEAD:refs/heads/main && git push -f "$remote" HEAD:refs/heads/tvos-test ;;
-  v*) git push "$remote" HEAD:refs/heads/main && git push "$remote" "HEAD:refs/tags/$target" ;;
+  v*|web-v*) git push "$remote" HEAD:refs/heads/main && git push "$remote" "HEAD:refs/tags/$target" ;;
   check) git log --stat --format='%h %an <%ae> %s' | head -80 ;;
   *) echo "Nieznany cel: $target" >&2; exit 1 ;;
 esac
