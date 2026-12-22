@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "kindajellyfin",
+    "slug": "kindajellyfin",
+    "version": "0.1.0",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "bundleIdentifier": "app.kindajellyfin.tv",
+      "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true },
+        "NSLocalNetworkUsageDescription": "Łączy się z Twoim serwerem Jellyfin w sieci domowej."
+      }
+    },
+    "android": { "package": "app.kindajellyfin.tv" },
+    "plugins": [
+      ["@react-native-tvos/config-tv", { "isTV": true }],
+      ["expo-build-properties", { "ios": { "deploymentTarget": "17.4", "useFrameworks": "dynamic" } }],
+      "expo-secure-store"
+    ]
+  }
+}

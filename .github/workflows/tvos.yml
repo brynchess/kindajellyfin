@@ -1,0 +1,56 @@
+name: Apple TV
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [tvos-test]
+    tags: ['v*']
+
+concurrency:
+  group: tvos
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  # Tani Linux odsiewa błędy, zanim ruszy dużo droższy Mac.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
+  build:
+    needs: check
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: scripts/build-tvos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kindajellyfin-tvos
+          path: apps/tv/build/kindajellyfin-tvos.ipa
+          retention-days: 7
+      # Osobna gałąź z logiem pozwala czytać błędy bez logowania do GitHuba.
+      - if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p "$RUNNER_TEMP/log" && cd "$RUNNER_TEMP/log"
+          cp "$GITHUB_WORKSPACE"/apps/tv/build/*.log . 2>/dev/null || true
+          echo "$GITHUB_SHA ${{ job.status }}" > status.txt
+          git init -q -b ci-log && git add . 
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Log buildu"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-log
+      # Atvloadly śledzi wydania i sam podmienia aplikację na telewizorze.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$GITHUB_REF_NAME" apps/tv/build/kindajellyfin-tvos.ipa --generate-notes

@@ -1,0 +1,14 @@
+{
+  "name": "@kinda/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run --exclude '**/live.test.ts'",
+    "test:live": "vitest run test/live.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": { "typescript": "~6.0.3", "vitest": "^5.1.2" }
+}

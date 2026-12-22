@@ -1,0 +1,16 @@
+{
+  "name": "kindajellyfin",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm test -w @kinda/core",
+    "test:live": "npm run test:live -w @kinda/core",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "overrides": {
+    "react-native": "npm:react-native-tvos@0.86.3-0"
+  }
+}

@@ -1,0 +1,107 @@
+import { toTicks, type Item, type MediaSource, type PlaybackInfo, type Segment, type User } from './types'
+
+export type Device = { app: string; version: string; name: string; id: string }
+export type Session = { server: string; serverName?: string; token: string; user: User }
+export class ApiError extends Error {
+  constructor(readonly status: number, path: string) { super(`Serwer odpowiedział ${status} na ${path}`) }
+}
+type Query = Record<string, string | number | boolean | undefined>
+
+/** Dopuszcza adres bez protokołu i z końcowym ukośnikiem; ścieżka bazowa zostaje. */
+export const normalizeServer = (raw: string) => {
+  const s = raw.trim().replace(/\/+$/, '').replace(/\/web(\/.*)?$/, '')
+  return /^https?:\/\//i.test(s) ? s : `http://${s}`
+}
+
+const FIELDS = 'Overview,Genres,MediaSources'
+
+export class Jellyfin {
+  constructor(readonly server: string, readonly device: Device, readonly session?: Session) {}
+
+  static resume(session: Session, device: Device) { return new Jellyfin(session.server, device, session) }
+
+  get headers(): Record<string, string> {
+    const q = (v: string) => `"${encodeURIComponent(v)}"`
+    const d = this.device
+    const token = this.session ? `, Token=${q(this.session.token)}` : ''
+    return { Authorization: `MediaBrowser Client=${q(d.app)}, Device=${q(d.name)}, DeviceId=${q(d.id)}, Version=${q(d.version)}${token}` }
+  }
+
+  url(path: string, query: Query = {}) {
+    const q = Object.entries(query).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&')
+    return this.server + path + (q ? (path.includes('?') ? '&' : '?') + q : '')
+  }
+
+  private async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, query?: Query, body?: unknown): Promise<T> {
+    const res = await fetch(this.url(path, query), {
+      method,
+      headers: { ...this.headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    if (!res.ok) throw new ApiError(res.status, path)
+    const text = await res.text()
+    return (text ? JSON.parse(text) : undefined) as T
+  }
+  private get uid() {
+    if (!this.session) throw new Error('Brak zalogowanego profilu')
+    return this.session.user.Id
+  }
+  private signedIn(r: { AccessToken: string; User: User }) {
+    return new Jellyfin(this.server, this.device, { server: this.server, token: r.AccessToken, user: r.User })
+  }
+
+  // Logowanie
+  info() { return this.call<{ ServerName: string; Version: string; Id: string }>('GET', '/System/Info/Public') }
+  publicUsers() { return this.call<User[]>('GET', '/Users/Public') }
+  async login(name: string, password: string) {
+    return this.signedIn(await this.call('POST', '/Users/AuthenticateByName', {}, { Username: name, Pw: password }))
+  }
+  quickConnectEnabled() { return this.call<boolean>('GET', '/QuickConnect/Enabled') }
+  quickConnectStart() { return this.call<{ Code: string; Secret: string }>('POST', '/QuickConnect/Initiate') }
+  /** Zwraca zalogowanego klienta albo undefined, gdy kod czeka na zatwierdzenie. */
+  async quickConnectFinish(secret: string) {
+    const { Authenticated } = await this.call<{ Authenticated: boolean }>('GET', '/QuickConnect/Connect', { secret })
+    return Authenticated ? this.signedIn(await this.call('POST', '/Users/AuthenticateWithQuickConnect', {}, { Secret: secret })) : undefined
+  }
+
+  // Biblioteka
+  async views() { return (await this.call<{ Items: Item[] }>('GET', '/UserViews', { userId: this.uid })).Items }
+  async resumable(limit = 16) {
+    return (await this.call<{ Items: Item[] }>('GET', '/UserItems/Resume', { userId: this.uid, limit, mediaTypes: 'Video', fields: FIELDS })).Items
+  }
+  async nextUp(limit = 16) {
+    return (await this.call<{ Items: Item[] }>('GET', '/Shows/NextUp', { userId: this.uid, limit, fields: FIELDS, enableResumable: false })).Items
+  }
+  latest(parentId: string, limit = 20) { return this.call<Item[]>('GET', '/Items/Latest', { userId: this.uid, parentId, limit, fields: FIELDS }) }
+  item(id: string) { return this.call<Item>('GET', `/Items/${id}`, { userId: this.uid }) }
+  async similar(id: string, limit = 12) {
+    return (await this.call<{ Items: Item[] }>('GET', `/Items/${id}/Similar`, { userId: this.uid, limit, fields: FIELDS })).Items
+  }
+  async episodes(seriesId: string, seasonId?: string) {
+    return (await this.call<{ Items: Item[] }>('GET', `/Shows/${seriesId}/Episodes`, { userId: this.uid, seasonId, fields: FIELDS })).Items
+  }
+  image(id: string, kind: 'Primary' | 'Backdrop' | 'Logo', tag?: string, maxWidth = 1920) {
+    return this.url(`/Items/${id}/Images/${kind}`, { tag, maxWidth, quality: 90 })
+  }
+
+  // Odtwarzanie
+  async segments(id: string) { return (await this.call<{ Items: Segment[] }>('GET', `/MediaSegments/${id}`)).Items }
+  playbackInfo(id: string, profile: unknown, opts: { sourceId?: string; audio?: number; subtitle?: number; startSeconds?: number } = {}) {
+    return this.call<PlaybackInfo>('POST', `/Items/${id}/PlaybackInfo`, { userId: this.uid }, {
+      UserId: this.uid, DeviceProfile: profile, MediaSourceId: opts.sourceId, AudioStreamIndex: opts.audio, SubtitleStreamIndex: opts.subtitle,
+      StartTimeTicks: toTicks(opts.startSeconds ?? 0), EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true,
+    })
+  }
+  /** Oryginalny plik, gdy urządzenie go obsłuży; w przeciwnym razie strumień przygotowany przez serwer. */
+  streamUrl(itemId: string, source: MediaSource, playSessionId: string) {
+    if (source.SupportsDirectPlay) return this.url(`/Videos/${itemId}/stream`, { static: true, mediaSourceId: source.Id, playSessionId })
+    return source.TranscodingUrl ? this.server + source.TranscodingUrl : undefined
+  }
+  report(event: 'start' | 'progress' | 'stop', s: { itemId: string; sourceId: string; playSessionId: string; seconds: number; paused?: boolean; audio?: number; subtitle?: number; direct?: boolean }) {
+    const path = { start: '/Sessions/Playing', progress: '/Sessions/Playing/Progress', stop: '/Sessions/Playing/Stopped' }[event]
+    return this.call<void>('POST', path, {}, {
+      ItemId: s.itemId, MediaSourceId: s.sourceId, PlaySessionId: s.playSessionId, PositionTicks: toTicks(s.seconds), IsPaused: !!s.paused,
+      AudioStreamIndex: s.audio, SubtitleStreamIndex: s.subtitle, CanSeek: true, PlayMethod: s.direct === false ? 'Transcode' : 'DirectPlay',
+    })
+  }
+}

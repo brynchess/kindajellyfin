@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { activeSegment, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
+
+const sub = (Index: number, x: Partial<MediaStream> = {}): MediaStream => ({ Index, Type: 'Subtitle', IsTextSubtitleStream: true, ...x })
+const seg = (Type: Segment['Type'], a: number, b: number): Segment => ({ Type, StartTicks: toTicks(a), EndTicks: toTicks(b) })
+
+describe('adres i nagłówki', () => {
+  it.each([['tv.dom:8096/', 'http://tv.dom:8096'], ['https://x.pl/jf/', 'https://x.pl/jf'], ['https://x.pl/web/index.html#/home', 'https://x.pl']])('%s', (a, b) => expect(normalizeServer(a)).toBe(b))
+  it('koduje polskie znaki w nazwie urządzenia', () => {
+    const c = new Jellyfin('http://x', { app: 'k', version: '1', name: 'Salon żółty', id: '1' })
+    expect(c.headers.Authorization).toMatch(/^[\x20-\x7e]+$/)
+  })
+})
+describe('segmenty', () => {
+  const list = [seg('Recap', 0, 20), seg('Intro', 30, 90), seg('Commercial', 200, 260), seg('Preview', 300, 301)]
+  it('pokazuje czołówkę tylko w jej czasie', () => {
+    expect(activeSegment(list, 29)).toBeUndefined()
+    expect(activeSegment(list, 60)).toMatchObject({ type: 'Intro', action: 'ask', progress: 0.5 })
+    expect(activeSegment(list, 90)).toBeUndefined()
+  })
+  it('pomija sam, gdy tak ustawiono', () => expect(activeSegment(list, 210)?.action).toBe('skip'))
+  it('ignoruje wyłączone i za krótkie', () => {
+    expect(activeSegment(list, 60, { ...defaultSegmentPrefs, Intro: 'ignore' })).toBeUndefined()
+    expect(activeSegment(list, 300)).toBeUndefined()
+  })
+})
+describe('ścieżki', () => {
+  it('opisuje napisy po polsku', () => {
+    expect(describeSubtitle(sub(3, { Language: 'pol', DisplayTitle: 'Polish - SUBRIP' }))).toMatchObject({ label: 'Polskie', exact: 'Polish - SUBRIP', corrected: false })
+    expect(describeSubtitle(sub(3, { Language: 'eng', IsHearingImpaired: true })).label).toBe('Angielskie, dla niesłyszących')
+    expect(describeSubtitle(sub(3, { Language: 'pl-PL', IsForced: true })).label).toBe('Polskie, tylko obce dialogi')
+    expect(describeSubtitle(sub(3)).label).toBe('Nieznany język')
+  })
+  it('wykryty język wygrywa z opisem pliku', () => expect(describeSubtitle(sub(3, { Language: 'pol' }), 'en')).toMatchObject({ label: 'Angielskie', corrected: true }))
+  it('ten sam język w innym zapisie to nie poprawka', () => expect(describeSubtitle(sub(3, { Language: 'ger' }), 'de').corrected).toBe(false))
+  it('rozpoznaje lektora', () => expect(describeAudio({ Index: 1, Type: 'Audio', Language: 'pol', Title: 'Lektor PL' }).label).toBe('Polski, lektor'))
+  it('przelicza numer na pozycję w pliku', () => {
+    const s: MediaStream[] = [{ Index: 0, Type: 'Video' }, { Index: 1, Type: 'Audio' }, sub(2), sub(3), sub(4, { IsExternal: true })]
+    expect([2, 3, 4, 9].map((i) => embeddedPosition(s, i))).toEqual([0, 1, undefined, undefined])
+  })
+})
+describe('wersje', () => {
+  it('czyta nazwę pliku, HDR i Atmos ze strumieni', () => expect(describeVersion({
+    Id: 'a', Path: '/filmy/F (2019)/F.2019.2160p.BluRay.REMUX.mkv',
+    MediaStreams: [{ Index: 0, Type: 'Video', Height: 1600, VideoRangeType: 'DOVIWithHDR10' }, { Index: 1, Type: 'Audio', Profile: 'Dolby TrueHD + Dolby Atmos' }],
+  })).toMatchObject({ source: 'Remux', tags: ['Dolby Vision', 'Atmos'] }))
+  it('nie bierze tytułu za źródło', () => expect(parseRelease({ name: 'Madame.Web.2024.1080p.BluRay.mkv' }).label).toBe('1080p Blu-ray'))
+  it.each([[3840, 1600, '4K'], [1920, 800, '1080p'], [1440, 1080, '1080p'], [1280, 536, '720p'], [720, 576, 'SD']])('kadr %ix%i to %s', (Width, Height, want) =>
+    expect(describeVersion({ Id: 'a', Path: 'f.mkv', MediaStreams: [{ Index: 0, Type: 'Video', Width, Height }] }).label).toBe(want))
+})
+describe('barwa', () => {
+  it('daje ciemne tło i jasny akcent', () => {
+    const t = toneFromBlurhash('LEHV6nWB2yk8pyo0adR*.7kCMdnj')
+    expect(t.base).toMatch(/^#[0-3][0-9a-f][0-3][0-9a-f][0-3][0-9a-f]$/)
+    expect(t).not.toEqual(defaultTone)
+  })
+  it('znosi braki', () => expect([toneFromBlurhash(), toneFromBlurhash('""""""""')]).toEqual([defaultTone, defaultTone]))
+})

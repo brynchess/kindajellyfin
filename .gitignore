@@ -1,0 +1,10 @@
+node_modules
+dist
+.expo
+.env
+.DS_Store
+expo-env.d.ts
+# generowane przez expo prebuild
+apps/tv/ios
+apps/tv/android
+build

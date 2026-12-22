@@ -1,0 +1,27 @@
+{
+  "name": "@kinda/tv",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "EXPO_TV=1 expo start",
+    "prebuild:tvos": "EXPO_TV=1 expo prebuild --clean --platform ios --no-install",
+    "bundle:tvos": "EXPO_TV=1 expo export --platform ios --output-dir dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kinda/core": "*",
+    "expo": "~57.0.34",
+    "expo-build-properties": "~57.0.24",
+    "expo-keep-awake": "~57.0.2",
+    "expo-linear-gradient": "~57.0.2",
+    "expo-secure-store": "~57.0.4",
+    "react": "19.2.3",
+    "react-native": "npm:react-native-tvos@0.86.3-0"
+  },
+  "devDependencies": {
+    "@react-native-tvos/config-tv": "^0.1.7",
+    "@types/react": "~19.2.2",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,6 @@
+services:
+  web:
+    build: ./mockup
+    restart: unless-stopped
+    ports:
+      - "8080:80"

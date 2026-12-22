@@ -1,0 +1,15 @@
+# TrueNAS: Apps → Discover Apps → ⋮ → Install via YAML. Panel: http://adres-truenas:5533
+services:
+  atvloadly:
+    image: bitxeno/atvloadly:latest
+    restart: unless-stopped
+    security_opt:
+      - seccomp:unconfined
+    ports:
+      - "5533:80"
+    volumes:
+      # Tu leżą parowanie z Apple TV i dane Apple ID: katalog tylko dla administratora.
+      - ${ATVLOADLY_DATA:-/mnt/tank/apps/atvloadly}:/data
+      # Wyszukiwanie Apple TV w sieci korzysta z Avahi działającego na TrueNAS.
+      - /var/run/dbus:/var/run/dbus
+      - /var/run/avahi-daemon:/var/run/avahi-daemon
