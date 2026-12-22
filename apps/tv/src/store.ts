@@ -15,7 +15,7 @@ export async function device(): Promise<Device> {
     id = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
     await SecureStore.setItemAsync('device', id)
   }
-  return { app: 'kindajellyfin', version: '0.1.0', name: Platform.OS === 'ios' ? 'Apple TV' : 'Android TV', id }
+  return { app: 'kindajellyfin', version: '0.1.3', name: Platform.OS === 'ios' ? 'Apple TV' : 'Android TV', id }
 }
 export const profiles = () => read<Profile[]>(LIST, [])
 export async function saveProfile({ token, ...rest }: Session) {

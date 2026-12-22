@@ -2,7 +2,7 @@
   "expo": {
     "name": "kindajellyfin",
     "slug": "kindajellyfin",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "app.kindajellyfin.tv",
