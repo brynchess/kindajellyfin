@@ -14,11 +14,11 @@ Najpierw otwórz aplikację i wybierz profil, a potem postaw kindajellyfin w gó
 
 Gdy coś nie działa, dopisz pod punktem, na którym ekranie i co się stało.
 
-- [ ] Aplikacja się uruchamia, Ustawienia pokazują wersję 0.4.0, a profil jest nadal zalogowany
+- [x] Aplikacja się uruchamia, Ustawienia pokazują wersję 0.4.0, a profil jest nadal zalogowany
 - [ ] Napisy w aplikacji mają nowy krój, a polskie litery (ąćęłńóśźż) wyglądają normalnie
 - [ ] Z pierwszego rzędu strony głównej w górę dochodzisz do górnego paska, a w dół wracasz do kart
 - [ ] Zakładki bibliotek, lupa, ustawienia i awatar w górnym pasku otwierają właściwe ekrany
-- [ ] Szybkie przechodzenie po kartach jest płynne: tło, kolor i poświata przenikają się bez zacięć
+- [x] Szybkie przechodzenie po kartach jest płynne: tło, kolor i poświata przenikają się bez zacięć
 - [ ] W bibliotece: fokus nie gubi się między filtrami a plakatami, a panel filtra zakrywa górny pasek
 - [ ] Po powrocie ze szczegółów i z filmu fokus wraca na tę samą kartę
 - [ ] Przy starcie filmu widać tytuł i „wczytuję…”, a panel znika dopiero po starcie obrazu
@@ -33,11 +33,11 @@ Gdy coś nie działa, dopisz pod punktem, na którym ekranie i co się stało.
 Gdy coś nie działa, dopisz pod punktem tytuł pliku i co się stało.
 
 ## 1. Najważniejsze
-- [ ] Aplikacja się uruchamia, Ustawienia pokazują wersję 0.3.0, a na ekranie głównym telewizora jest ikona z meduzą
-- [ ] Profil jest nadal zalogowany po aktualizacji
-- [ ] Strona główna nie zacina się przy szybkim przechodzeniu po kartach z dużymi zdjęciami
-- [ ] Film startuje, a „Wznów” trafia w dobre miejsce
-- [ ] Wstecz podczas filmu najpierw chowa panel, a dopiero potem wychodzi
+- [x] Aplikacja się uruchamia, Ustawienia pokazują wersję 0.3.0, a na ekranie głównym telewizora jest ikona z meduzą
+- [x] Profil jest nadal zalogowany po aktualizacji
+- [x] Strona główna nie zacina się przy szybkim przechodzeniu po kartach z dużymi zdjęciami
+- [x] Film startuje, a „Wznów” trafia w dobre miejsce
+- [x] Wstecz podczas filmu najpierw chowa panel, a dopiero potem wychodzi
 
 ## 2. Obraz i dźwięk
 Pliki znajdziesz tak: biblioteka → Jakość. Nazwa formatu jest w szczegółach filmu i pod tytułem w odtwarzaczu.
@@ -51,33 +51,33 @@ Pliki znajdziesz tak: biblioteka → Jakość. Nazwa formatu jest w szczegółac
 ## 3. Napisy
 - [ ] PGS: widoczne i we właściwym miejscu
 - [ ] ASS: kolory i położenie (złożone efekty anime jeszcze nie działają)
-- [ ] Napisy z oznaczeniem „osobny plik” wyświetlają się, polskie znaki są poprawne
-- [ ] Rozmiar, kolor, tło i położenie z Ustawień działają w filmie
-- [ ] Więcej → Opóźnienie napisów przesuwa je w dobrą stronę (plus = później)
+- [x] Napisy z oznaczeniem „osobny plik” wyświetlają się, polskie znaki są poprawne
+- [x] Rozmiar, kolor, tło i położenie z Ustawień działają w filmie
+- [x] Więcej → Opóźnienie napisów przesuwa je w dobrą stronę (plus = później)
 
 ## 4. Sterowanie filmem
-- [ ] Lewo i prawo przy ukrytym panelu przewija; kilka naciśnięć daje jeden skok
-- [ ] Przytrzymanie lewo lub prawo przewija szybko i zatrzymuje się po puszczeniu
-- [ ] Nad paskiem widać miniatury (tylko gdy serwer je wygenerował)
-- [ ] Rozdziały przenoszą we właściwe miejsce
-- [ ] Tempo 1,25× działa, dźwięk nie zmienia wysokości, następny film rusza z normalnym tempem
-- [ ] Zmiana dźwięku i wersji w trakcie filmu zachowuje miejsce
+- [x] Lewo i prawo przy ukrytym panelu przewija; kilka naciśnięć daje jeden skok
+- [x] Przytrzymanie lewo lub prawo przewija szybko i zatrzymuje się po puszczeniu
+- [x] Nad paskiem widać miniatury (tylko gdy serwer je wygenerował)
+- [x] Rozdziały przenoszą we właściwe miejsce
+- [x] Tempo 1,25× działa, dźwięk nie zmienia wysokości, następny film rusza z normalnym tempem
+- [x] Zmiana dźwięku i wersji w trakcie filmu zachowuje miejsce
 
 ## 5. Seriale
-- [ ] Szczegóły serialu proponują właściwy następny odcinek, przyciski sezonów zmieniają listę
-- [ ] „Pomiń czołówkę” działa; po ustawieniu „Pomijaj od razu” znika sama
-- [ ] Następny odcinek włącza się sam, z tym samym językiem dźwięku i napisów
-- [ ] Ostatni odcinek sezonu przechodzi do następnego sezonu
-- [ ] Po 3 odcinkach bez dotykania pilota pojawia się „Nadal oglądasz?”
+- [x] Szczegóły serialu proponują właściwy następny odcinek, przyciski sezonów zmieniają listę
+- [x] „Pomiń czołówkę” działa; po ustawieniu „Pomijaj od razu” znika sama
+- [x] Następny odcinek włącza się sam, z tym samym językiem dźwięku i napisów
+- [x] Ostatni odcinek sezonu przechodzi do następnego sezonu
+- [x] Po 3 odcinkach bez dotykania pilota pojawia się „Nadal oglądasz?”
 
 ## 6. Biblioteki i szukanie
-- [ ] Filtry i kolejność działają; zapisz, ile trwa szukanie Dolby Vision w całej bibliotece
-- [ ] Powrót ze szczegółów trafia na tę samą kartę
-- [ ] Przewijanie długiej listy jest płynne
-- [ ] Szukanie: klawiatura, dyktowanie, wyniki
-- [ ] Osoba z obsady pokazuje swoje filmy, kolekcje się otwierają
-- [ ] Ulubione i obejrzane zapisują się i są widoczne w zwykłym Jellyfinie
+- [x] Filtry i kolejność działają; zapisz, ile trwa szukanie Dolby Vision w całej bibliotece
+- [x] Powrót ze szczegółów trafia na tę samą kartę
+- [x] Przewijanie długiej listy jest płynne
+- [x] Szukanie: klawiatura, dyktowanie, wyniki
+- [x] Osoba z obsady pokazuje swoje filmy, kolekcje się otwierają
+- [x] Ulubione i obejrzane zapisują się i są widoczne w zwykłym Jellyfinie
 
 ## 7. Ustawienia
-- [ ] Zmiana języka dźwięku i napisów działa w następnym filmie i jest widoczna w Jellyfinie w przeglądarce
-- [ ] Ustawienia zostają po ponownym uruchomieniu i są osobne dla każdego profilu
+- [x] Zmiana języka dźwięku i napisów działa w następnym filmie i jest widoczna w Jellyfinie w przeglądarce
+- [x] Ustawienia zostają po ponownym uruchomieniu i są osobne dla każdego profilu
