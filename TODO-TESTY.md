@@ -1,3 +1,21 @@
+# Sprawdzenie v0.4.0 na Apple TV (nowy wygląd)
+
+Gdy coś nie działa, dopisz pod punktem, na którym ekranie i co się stało.
+
+- [ ] Aplikacja się uruchamia, Ustawienia pokazują wersję 0.4.0, a profil jest nadal zalogowany
+- [ ] Napisy w aplikacji mają nowy krój, a polskie litery (ąćęłńóśźż) wyglądają normalnie
+- [ ] Z pierwszego rzędu strony głównej w górę dochodzisz do górnego paska, a w dół wracasz do kart
+- [ ] Zakładki bibliotek, lupa, ustawienia i awatar w górnym pasku otwierają właściwe ekrany
+- [ ] Szybkie przechodzenie po kartach jest płynne: tło, kolor i poświata przenikają się bez zacięć
+- [ ] W bibliotece: fokus nie gubi się między filtrami a plakatami, a panel filtra zakrywa górny pasek
+- [ ] Po powrocie ze szczegółów i z filmu fokus wraca na tę samą kartę
+- [ ] Przy starcie filmu widać tytuł i „wczytuję…”, a panel znika dopiero po starcie obrazu
+- [ ] Odtwarzacz: przyciski ±10 s, pasek z miniaturami, menu Napisy, Dźwięk i Więcej
+- [ ] „Pomiń czołówkę” i karta następnego odcinka: fokus jest od razu na przycisku, w ostatniej minucie widać odliczanie
+- [ ] Teksty są czytelne z kanapy i nic nie jest ucięte przy krawędziach ekranu
+
+---
+
 # Sprawdzenie v0.3.0 na Apple TV
 
 Gdy coś nie działa, dopisz pod punktem tytuł pliku i co się stało.

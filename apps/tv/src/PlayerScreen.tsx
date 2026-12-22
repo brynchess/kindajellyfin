@@ -1,15 +1,18 @@
 import { activeSegment, carryTracks, embeddedPosition, nativePlayerProfile, playable, segmentLabel, subtitleColor, subtitleFormat, subtitleMargin, subtitleScale, toSeconds, trickplayFor, type Item, type Jellyfin, type MediaSource, type Segment, type Settings } from '@kinda/core'
+import { Image } from 'expo-image'
 import { useKeepAwake } from 'expo-keep-awake'
+import { LinearGradient } from 'expo-linear-gradient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, BackHandler, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import { KindaPlayer, type PlayerHandle, type PlayerState } from '../modules/kinda-player/src'
-import { episodeLabel, heading } from './media'
+import { AudioLines, Back, Captions, Forward, Layers, ListVideo, Next, Pause, Play, Sliders } from './icons'
+import { cardImage, episodeLabel, heading } from './media'
 import { AUDIO_DELAYS, RATES, SIZES, SUBTITLE_DELAYS } from './options'
-import { chapterChoices, choicesFor, defaults, labelOf, panelTitle, valueChoices, type Panel, type Picked } from './pickers'
+import { chapterChoices, choicesFor, clock, defaults, labelOf, panelTitle, valueChoices, type Panel, type Picked } from './pickers'
 import { Scrubber } from './Scrubber'
 import { Sheet, type Choice } from './Sheet'
-import { edge, text, u } from './theme'
-import { Button, Message, Rise } from './ui'
+import { dark, edge, ink, mix, soft, text, u } from './theme'
+import { Button, Focusable, Message, panelColor, Rise, Round, useTone } from './ui'
 
 /** `auto` liczy odcinki włączone bez udziału widza. */
 export type PlayRequest = { item: Item; picked: Picked; startSeconds: number; queue: Item[]; rate?: number; auto?: number }
@@ -48,17 +51,28 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
   const [toBar, setToBar] = useState(false)
   const aim = useRef<number>(undefined)
   const onBar = useRef(false)
+  const byButton = useRef(false) // skok przyciskiem: strzałki dalej przesuwają fokus
   const touched = useRef(false)
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined)
   const commit = useRef<ReturnType<typeof setTimeout>>(undefined)
   const hold = useRef<ReturnType<typeof setInterval>>(undefined)
   const fade = useRef(new Animated.Value(1)).current
+  const { glow, base } = useTone()
 
   const at = queue.findIndex((q) => q.Id === item.Id)
   const next = at >= 0 ? queue[at + 1] : undefined
   const segment = activeSegment(segments, shownTime, settings.segments)
   const offerNext = !!next && !stay && segment?.type === 'Outro'
-  const hud = visible || paused || !!panel || target !== undefined
+  // Do startu obrazu panel zostaje, żeby widz widział tytuł i „wczytuję…”, a nie czarny ekran.
+  const loading = state === 'loading'
+  const hud = visible || paused || !!panel || target !== undefined || loading
+  // Przyciski zostają na czas zanikania, dzięki czemu panel gaśnie, a nie znika.
+  const [controls, setControls] = useState(true)
+  useEffect(() => {
+    if (hud) { setControls(true); return }
+    const t = setTimeout(() => setControls(false), 260)
+    return () => clearTimeout(t)
+  }, [hud])
   const chapters = item.Chapters ?? []
   const trickplay = useMemo(() => (ready ? trickplayFor(item, ready.source.Id) : undefined), [item, ready])
 
@@ -81,7 +95,8 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
     aim.current = undefined
     setTarget(undefined)
   }, [seek])
-  const nudge = useCallback((by: number) => {
+  const nudge = useCallback((by: number, button = false) => {
+    byButton.current = button
     const t = Math.max(0, Math.min((aim.current ?? time.current) + by, duration ? duration - 1 : Infinity))
     aim.current = t
     setTarget(t)
@@ -106,7 +121,8 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
     return () => { live = false }
   }, [jf, item.Id, picked.sourceId])
 
-  useEffect(() => { jf.segments(item.Id).then(setSegments).catch(() => {}); wake() }, [jf, item.Id, wake])
+  useEffect(() => { jf.segments(item.Id).then(setSegments).catch(() => {}) }, [jf, item.Id])
+  useEffect(() => { wake() }, [item.Id, loading, wake])
   // Lista ze szczegółów kończy się na sezonie; na jego końcu dobieramy cały serial, bez odcinków specjalnych.
   useEffect(() => {
     if (next || !item.SeriesId || item.Type !== 'Episode') return
@@ -161,7 +177,7 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
     const side = type === 'left' || type === 'swipeLeft' ? -1 : type === 'right' || type === 'swipeRight' ? 1 : 0
     // Machnięcie po ukrytym ekranie bywa przypadkowe, więc przewija dopiero na pasku. Zaczęte przewijanie trwa,
     // nawet gdy pasek nie zdążył jeszcze przejąć fokusu.
-    if (side && (onBar.current || aim.current !== undefined || (!hud && !type.startsWith('swipe')))) {
+    if (side && (onBar.current || (aim.current !== undefined && !byButton.current) || (!hud && !type.startsWith('swipe')))) {
       if (!hud) setToBar(true)
       nudge(side * settings.step)
       return
@@ -176,12 +192,12 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
       if (asking) onExit()
       else if (panel) setPanel(undefined)
       else if (aim.current !== undefined) { clearTimeout(commit.current); aim.current = undefined; setTarget(undefined) }
-      else if (visible && !paused) setVisible(false)
+      else if (visible && !paused && !loading) setVisible(false)
       else onExit()
       return true
     })
     return () => sub.remove()
-  }, [asking, onExit, panel, paused, visible])
+  }, [asking, loading, onExit, panel, paused, visible])
 
   const source = useMemo(() => ready && {
     url: ready.url, headers: jf.headers, startSeconds: ready.start, lossless: settings.lossless,
@@ -224,36 +240,58 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
             if (e.nativeEvent.state === 'ended') { if (next && autoNext && !stay) void goNext(false); else onExit() }
           }} />
       )}
-      <Animated.View style={[s.hud, { opacity: fade }]} pointerEvents={hud ? 'auto' : 'none'}>
-        <View>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade }]} pointerEvents={hud ? 'auto' : 'none'}>
+        <LinearGradient colors={['rgba(0,0,0,0.6)', 'transparent', 'transparent', 'rgba(0,0,0,0.87)']} locations={[0, 0.22, 0.5, 1]} style={StyleSheet.absoluteFill} />
+        <View style={s.head}>
           <Text style={text.title}>{heading(item)}</Text>
           <Text style={text.small}>{[episodeLabel(item), FORMATS[format], rate !== 1 ? labelOf(RATES, rate) : undefined, state === 'buffering' || state === 'loading' ? 'wczytuję…' : undefined].filter(Boolean).join('   ')}</Text>
         </View>
-        {hud && (
-          <View style={{ gap: u(26) }}>
+        {(hud || controls) && (
+          <Animated.View style={[s.bottom, { transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [u(42), 0] }) }] }]}>
             <Scrubber time={shownTime} target={target} duration={duration} chapters={chapters} trickplay={trickplay} headers={jf.headers} autoFocus={toBar}
               sheetUrl={(n) => jf.trickplayUrl(item.Id, ready!.source.Id, trickplay!, n)}
               onFocus={() => { onBar.current = true }} onBlur={() => { onBar.current = false }} onPress={() => { if (aim.current !== undefined) land(); else setPaused(!paused) }} />
             <View style={s.controls}>
-              <Button autoFocus={!toBar} title={paused ? 'Odtwórz' : 'Pauza'} onPress={() => { setPaused(!paused); wake() }} />
-              {next && <Button title="Następny odcinek" onPress={() => void goNext(true)} />}
+              <Round autoFocus={!toBar} size={84} filled icon={paused ? Play : Pause} label={paused ? 'Odtwórz' : 'Pauza'} onPress={() => { setPaused(!paused); wake() }} />
+              <Round icon={Back} label={`Cofnij o ${settings.step} sekund`} onPress={() => nudge(-settings.step, true)} />
+              <Round icon={Forward} label={`Przewiń o ${settings.step} sekund`} onPress={() => nudge(settings.step, true)} />
+              <Text style={s.time}>{clock(target ?? shownTime)} <Text style={{ color: soft }}>/ {clock(duration)}</Text></Text>
               <View style={{ flex: 1 }} />
-              {chapters.length > 1 && <Button title="Rozdziały" onPress={() => setPanel('chapters')} />}
-              <Button title="Napisy" onPress={() => setPanel('subtitle')} />
-              <Button title="Dźwięk" onPress={() => setPanel('audio')} />
-              {(item.MediaSources?.length ?? 0) > 1 && <Button title="Wersja" onPress={() => setPanel('version')} />}
-              <Button title="Więcej" onPress={() => setPanel('more')} />
+              {next && <Button kind="quiet" icon={Next} title="Następny" onPress={() => void goNext(true)} />}
+              {chapters.length > 1 && <Button kind="quiet" icon={ListVideo} title="Rozdziały" onPress={() => setPanel('chapters')} />}
+              <Button kind="quiet" icon={Captions} title="Napisy" onPress={() => setPanel('subtitle')} />
+              <Button kind="quiet" icon={AudioLines} title="Dźwięk" onPress={() => setPanel('audio')} />
+              {(item.MediaSources?.length ?? 0) > 1 && <Button kind="quiet" icon={Layers} title="Wersja" onPress={() => setPanel('version')} />}
+              <Button kind="quiet" icon={Sliders} title="Więcej" onPress={() => setPanel('more')} />
             </View>
-          </View>
+          </Animated.View>
         )}
       </Animated.View>
-      {segment?.action === 'ask' && !panel && !asking && target === undefined && (
-        <Rise key={segment.type} axis="x" style={s.skip}>
-          {offerNext
-            ? <><Button autoFocus title="Następny odcinek" onPress={() => void goNext(true)} /><Button title="Zostań na napisach" onPress={() => setStay(true)} /></>
-            : <Button autoFocus title={segmentLabel[segment.type]} onPress={() => seek(segment.end)} />}
+      {segment?.action === 'ask' && !panel && !asking && target === undefined && (offerNext ? (
+        <Rise key="next" from={u(60)} style={[s.next, { backgroundColor: panelColor({ base, glow }) }]}>
+          <Image source={{ uri: cardImage(jf, next, true) }} cachePolicy="memory-disk" contentFit="cover" style={s.nextPic} />
+          <View style={{ width: u(400), gap: u(6), justifyContent: 'center' }}>
+            <Text style={text.small}>{autoNext && duration - shownTime <= 60 ? `Następny za ${Math.max(0, Math.ceil(duration - shownTime))} s` : 'Następny odcinek'}</Text>
+            <Text numberOfLines={2} style={text.name}>{episodeLabel(next) ?? next.Name}</Text>
+            <View style={{ flexDirection: 'row', gap: u(10), marginTop: u(10) }}>
+              <Button autoFocus kind="chip" icon={Play} filled title="Odtwórz" onPress={() => void goNext(true)} />
+              <Button kind="quiet" title="Zostań" about="Zostań na napisach" onPress={() => setStay(true)} />
+            </View>
+          </View>
         </Rise>
-      )}
+      ) : (
+        <Rise key={segment.type} axis="x" style={s.skip}>
+          <Focusable autoFocus label={segmentLabel[segment.type]} onPress={() => seek(segment.end)}>
+            {(on) => (
+              <View style={[s.pill, { backgroundColor: on ? ink : 'rgba(42,37,35,0.85)' }]}>
+                <View style={[s.pillFill, { width: `${segment.progress * 100}%`, backgroundColor: on ? mix(ink, glow, 0.55) : 'rgba(255,255,255,0.19)' }]} />
+                <Text style={[text.strong, { color: on ? dark : ink }]}>{segmentLabel[segment.type]}</Text>
+                <Next size={u(28)} color={on ? dark : ink} fill={on ? dark : ink} />
+              </View>
+            )}
+          </Focusable>
+        </Rise>
+      ))}
       {panel && <Sheet key={panel} title={TITLES[panel]} choices={choices(panel)} />}
       {asking && (
         <View style={[s.black, { zIndex: 20 }]}>
@@ -267,7 +305,13 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
 }
 const s = StyleSheet.create({
   black: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
-  hud: { ...StyleSheet.absoluteFill, justifyContent: 'space-between', padding: edge, paddingVertical: u(60), backgroundColor: 'rgba(0,0,0,0.38)' },
-  controls: { flexDirection: 'row', gap: u(18) },
-  skip: { position: 'absolute', right: edge, bottom: u(280), flexDirection: 'row', gap: u(18) },
+  head: { paddingHorizontal: edge, paddingTop: u(48), gap: u(4) },
+  bottom: { position: 'absolute', left: edge, right: edge, bottom: u(46), gap: u(14) },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: u(15) },
+  time: { ...text.strong, marginLeft: u(17), fontVariant: ['tabular-nums'] },
+  skip: { position: 'absolute', right: edge, bottom: u(262) },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: u(17), paddingVertical: u(22), paddingHorizontal: u(34), borderRadius: u(40), overflow: 'hidden' },
+  pillFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  next: { position: 'absolute', right: edge, bottom: u(262), flexDirection: 'row', gap: u(30), padding: u(21), borderRadius: u(25) },
+  nextPic: { width: u(357), height: u(201), borderRadius: u(15) },
 })

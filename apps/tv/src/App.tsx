@@ -1,4 +1,5 @@
 import { defaultSettings, defaultTone, Jellyfin, type Device, type Item, type Settings, type Tone, type UserConfig } from '@kinda/core'
+import { useFonts } from 'expo-font'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, StyleSheet, TVEventControl, View } from 'react-native'
 import { Details } from './Details'
@@ -9,12 +10,17 @@ import { PlayerScreen, type PlayRequest } from './PlayerScreen'
 import { Profiles } from './Profiles'
 import { SettingsScreen } from './SettingsScreen'
 import { device as loadDevice, loadSettings, openProfile, profiles as loadProfiles, saveProfile, saveSettings, type Profile } from './store'
-import { Backdrop } from './ui'
+import { fonts, topBar } from './theme'
+import { TopBar, type Tab } from './TopBar'
+import { Backdrop, ToneContext } from './ui'
 
 type Route = { name: 'library'; view?: Item; person?: Item } | { name: 'settings' } | { name: 'details'; id: string } | { name: 'player'; play: PlayRequest }
 export type Art = { uri?: string; tone: Tone }
 
 export function App() {
+  const [fontsReady, fontsFailed] = useFonts(fonts)
+  const [libraries, setLibraries] = useState<Item[]>([])
+  const [covered, setCovered] = useState(false)
   const [device, setDevice] = useState<Device>()
   const [people, setPeople] = useState<Profile[]>()
   const [adding, setAdding] = useState(false)
@@ -32,7 +38,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    setConfig(undefined); setSettings(defaultSettings)
+    setConfig(undefined); setSettings(defaultSettings); setLibraries([])
     if (!jf) return
     let live = true
     void loadSettings(jf.session!.user.Id).then((s) => { if (live) setSettings(s) })
@@ -44,7 +50,6 @@ export function App() {
   // Stałe funkcje, żeby zmiana tła nie rysowała od nowa strony głównej.
   const push = useCallback((r: Route) => setStack((st) => [...st, r]), [])
   const openItem = useCallback((id: string) => push({ name: 'details', id }), [push])
-  const openLibrary = useCallback((view?: Item) => push({ name: 'library', view }), [push])
   const openPerson = useCallback((person: Item) => push({ name: 'library', person }), [push])
   const openSettings = useCallback(() => { setArt({ tone: defaultTone }); push({ name: 'settings' }) }, [push, setArt])
   const leave = useCallback(() => setJf(undefined), [])
@@ -69,13 +74,17 @@ export function App() {
     return () => sub.remove()
   }, [])
 
-  if (!device || !people) return <View style={s.stage} />
+  // Bez krojów aplikacja działa na systemowym, więc błąd wczytania nie blokuje startu.
+  if (!device || !people || !(fontsReady || fontsFailed)) return <View style={s.stage} />
   const top = stack.at(-1)
+  const listing = top?.name === 'library' && !top.person ? top : undefined
+  const tab: Tab = !listing ? 'home' : listing.view?.Id ?? 'search'
+  const openTab = (t: Tab) => setStack(t === 'home' ? [] : [{ name: 'library', view: libraries.find((v) => v.Id === t) }])
 
   if (!jf) {
     return (
       <View style={s.stage}>
-        <Backdrop tone={art.tone} />
+        <Backdrop tone={defaultTone} />
         {adding
           ? <Login device={device} onDone={async (c) => { await saveProfile(c.session!); setPeople(await loadProfiles()); setAdding(false); setJf(c) }} />
           : <Profiles list={people} onAdd={() => setAdding(true)} onChange={async () => { const p = await loadProfiles(); setPeople(p); setAdding(!p.length) }}
@@ -84,22 +93,27 @@ export function App() {
     )
   }
   return (
+    <ToneContext value={art.tone}>
     <View style={s.stage}>
       <Backdrop uri={art.uri} tone={art.tone} />
       {/* Strona główna zostaje w drzewie, więc po powrocie nic się nie ładuje od nowa. */}
       <View style={[StyleSheet.absoluteFill, top && { display: 'none' }]}>
-        <Home jf={jf} active={!top} setArt={setArt} onOpen={openItem} onLibrary={openLibrary} onSettings={openSettings} onSwitch={leave} />
+        <Home jf={jf} active={!top} setArt={setArt} onOpen={openItem} onLibraries={setLibraries} />
+      </View>
+      <View style={[s.top, covered && { zIndex: 0 }, !!top && !listing && { display: 'none' }]}>
+        <TopBar jf={jf} libraries={libraries} current={tab} onTab={openTab} onSettings={openSettings} onSwitch={leave} />
       </View>
       {/* Lista też zostaje: długie szukanie Dolby Vision nie może zaczynać się od nowa po obejrzeniu szczegółów. */}
       {stack.map((r, i) => r.name === 'library' && (
-        <View key={i} style={[StyleSheet.absoluteFill, r !== top && { display: 'none' }]}>
-          <Library jf={jf} view={r.view} person={r.person} active={r === top} setArt={setArt} onOpen={openItem} />
+        <View key={`${i}-${r.view?.Id ?? r.person?.Id ?? 'search'}`} style={[StyleSheet.absoluteFill, { zIndex: 1 }, r !== top && { display: 'none' }]}>
+          <Library jf={jf} view={r.view} person={r.person} active={r === top} setArt={setArt} onOpen={openItem} onCover={setCovered} />
         </View>
       ))}
       {top?.name === 'settings' && <SettingsScreen jf={jf} settings={settings} onSettings={changeSettings} config={config} onConfig={async (c) => setConfig(await jf.saveConfig(c))} />}
       {top?.name === 'details' && <Details key={top.id} jf={jf} id={top.id} setArt={setArt} onOpen={openItem} onPerson={openPerson} onPlay={(play) => push({ name: 'player', play })} />}
       {top?.name === 'player' && <PlayerScreen key={top.play.item.Id} jf={jf} request={top.play} settings={settings} autoNext={config?.EnableNextEpisodeAutoPlay ?? true} onSettings={changeSettings} onExit={back} onNext={(play) => setStack((st) => [...st.slice(0, -1), { name: 'player', play }])} />}
     </View>
+    </ToneContext>
   )
 }
-const s = StyleSheet.create({ stage: { flex: 1, backgroundColor: defaultTone.base, overflow: 'hidden' } })
+const s = StyleSheet.create({ top: { position: 'absolute', zIndex: 5, top: 0, left: 0, right: 0, height: topBar }, stage: { flex: 1, backgroundColor: defaultTone.base, overflow: 'hidden' } })

@@ -55,13 +55,13 @@ export function SettingsScreen({ jf, settings, onSettings, config, onConfig }: P
     <View style={{ flex: 1 }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.page}>
         <Rise style={{ gap: u(12) }}>
-          <Text style={text.title}>Ustawienia</Text>
+          <Text style={text.hero}>Ustawienia</Text>
           <Text style={text.small}>{jf.session!.user.Name}, {jf.session!.serverName ?? jf.server}. Wersja aplikacji {version}.</Text>
           {!!error && <Text style={text.body}>Nie udało się zapisać na serwerze: {error}</Text>}
         </Rise>
         {groups.map((g, gi) => (
           <View key={g.title} style={{ gap: u(12) }}>
-            <Text style={text.row}>{g.title}</Text>
+            <Text style={text.title}>{g.title}</Text>
             {g.note && <Text style={text.small}>{g.note}</Text>}
             {g.title === 'Wygląd napisów' && (
               <View style={s.sample}>

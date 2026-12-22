@@ -76,6 +76,6 @@ export function Login({ device, onDone }: { device: Device; onDone: (c: Jellyfin
 const s = StyleSheet.create({
   page: { flex: 1, justifyContent: 'center', gap: u(40), padding: edge },
   row: { flexDirection: 'row' },
-  input: { fontSize: u(32), color: ink, backgroundColor: glass, borderRadius: u(20), paddingHorizontal: u(30), height: u(84), maxWidth: u(1000) },
-  code: { fontSize: u(130), fontWeight: '800', color: ink, fontVariant: ['tabular-nums'] },
+  input: { fontFamily: 'KindaSemi', fontSize: u(30), color: ink, backgroundColor: glass, borderRadius: u(20), paddingHorizontal: u(30), height: u(84), maxWidth: u(1000) },
+  code: { fontFamily: 'KindaDisplay', fontSize: u(150), color: ink, fontVariant: ['tabular-nums'] },
 })

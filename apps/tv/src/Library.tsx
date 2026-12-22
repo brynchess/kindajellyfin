@@ -1,10 +1,11 @@
-import { Browser, defaultTone, qualityLabel, sortLabel, stateLabel, type BrowseQuery, type Item, type Jellyfin, type Quality, type Sort, type WatchState } from '@kinda/core'
+import { Browser, defaultTone, qualityLabel, sortLabel, stateLabel, type BrowseQuery, type Item, type Jellyfin, type Quality, type Sort, type Tone, type WatchState } from '@kinda/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, FlatList, StyleSheet, Text, TextInput, TVFocusGuideView, View } from 'react-native'
 import type { Art } from './App'
 import { Card } from './Card'
+import { toneOf } from './media'
 import { Sheet, type Choice } from './Sheet'
-import { edge, glass, ink, soft, text, u, W } from './theme'
+import { edge, glass, ink, soft, text, topBar, u, W } from './theme'
 import { Button, Message, type FocusTarget } from './ui'
 
 const COLUMNS = 6
@@ -17,7 +18,7 @@ const panelTitle: Record<Panel, string> = { sort: 'Kolejność', quality: 'Obraz
 type Filters = Pick<BrowseQuery, 'sort' | 'genre' | 'state' | 'quality'>
 
 /** Cała biblioteka z filtrami albo filmografia osoby (`person`), albo, bez nich, szukanie we wszystkich bibliotekach. */
-export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jellyfin; view?: Item; person?: Item; active: boolean; setArt: (a: Art) => void; onOpen: (id: string) => void }) {
+export function Library({ jf, view, person, active, setArt, onOpen, onCover }: { jf: Jellyfin; view?: Item; person?: Item; active: boolean; setArt: (a: Art) => void; onOpen: (id: string) => void; onCover: (covered: boolean) => void }) {
   const [filters, setFilters] = useState<Filters>({ sort: 'name' })
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState('')
@@ -29,6 +30,7 @@ export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jell
   const [panel, setPanel] = useState<Panel>()
   const run = useRef<Browser>(undefined)
   const working = useRef<Browser>(undefined)
+  const tone = useRef<Tone>(defaultTone)
   const focused = useRef<FocusTarget>(null)
   const remember = useCallback((t: FocusTarget) => { focused.current = t }, [])
 
@@ -62,7 +64,9 @@ export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jell
     return () => clearTimeout(t)
   }, [typed])
   useEffect(() => { if (view) jf.genres(view.Id).then(setGenres).catch(() => {}) }, [jf, view]) // bez listy gatunków reszta filtrów dalej działa
-  useEffect(() => { if (active) setArt({ tone: defaultTone }) }, [active, setArt])
+  // Sama barwa, bez zdjęcia: przy przeglądaniu długiej listy pełne kadry tylko obciążałyby telewizor.
+  const focus = useCallback((i: Item) => { tone.current = toneOf(i); setArt({ tone: tone.current }) }, [setArt])
+  useEffect(() => { if (active) setArt({ tone: tone.current }) }, [active, setArt])
 
   // Po powrocie ze szczegółów albo z panelu fokus wraca tam, gdzie był.
   const covered = !active || !!panel
@@ -81,6 +85,8 @@ export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jell
   }, [panel])
 
   const files = !!view && view.CollectionType !== 'boxsets' // kolekcje i osoby nie mają własnych plików
+  // Panel filtrów ma leżeć nad górną nawigacją, która należy do aplikacji.
+  useEffect(() => { onCover(!!panel); return () => onCover(false) }, [onCover, panel])
   const open = useCallback((i: Item) => onOpen(i.Id), [onOpen])
   const bySeason = Browser.bySeason({ view, ...filters })
   const set = (f: Filters) => { setFilters((now) => ({ ...now, ...f })); setPanel(undefined) }
@@ -102,19 +108,17 @@ export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jell
   return (
     <View style={{ flex: 1 }}>
       <View style={s.head}>
-        <View style={s.title}>
-          <Text style={text.title}>{view?.Name ?? person?.Name ?? 'Szukaj'}</Text>
-          <Text style={text.small}>{status}</Text>
-        </View>
+        {person && <Text style={text.title}>{person.Name}</Text>}
         <TVFocusGuideView autoFocus style={s.tools}>
           {view || person ? (
             <>
-              {!bySeason && <Button autoFocus detail="Kolejność" title={sortLabel[filters.sort ?? 'name']} onTarget={remember} onPress={() => setPanel('sort')} />}
-              {files && <Button detail="Jakość" title={filters.quality ? qualityLabel[filters.quality] : 'Wszystko'} onTarget={remember} onPress={() => setPanel('quality')} />}
-              {files && !!genres.length && <Button detail="Gatunek" title={filters.genre ?? 'Wszystkie'} onTarget={remember} onPress={() => setPanel('genre')} />}
-              <Button detail="Pokaż" title={filters.state ? stateLabel[filters.state] : 'Wszystko'} onTarget={remember} onPress={() => setPanel('state')} />
+              {!bySeason && <Button autoFocus kind="chip" about="Kolejność" title={sortLabel[filters.sort ?? 'name']} selected onTarget={remember} onPress={() => setPanel('sort')} />}
+              {files && <Button kind="chip" about="Jakość" title={filters.quality ? qualityLabel[filters.quality] : 'Każda jakość'} selected={!!filters.quality} onTarget={remember} onPress={() => setPanel('quality')} />}
+              {files && !!genres.length && <Button kind="chip" about="Gatunek" title={filters.genre ?? 'Wszystkie gatunki'} selected={!!filters.genre} onTarget={remember} onPress={() => setPanel('genre')} />}
+              <Button kind="chip" about="Pokaż" title={filters.state ? stateLabel[filters.state] : 'Wszystkie tytuły'} selected={!!filters.state} onTarget={remember} onPress={() => setPanel('state')} />
             </>
           ) : <TextInput style={s.input} value={typed} onChangeText={setTyped} placeholder="Tytuł filmu lub serialu" placeholderTextColor={soft} autoCorrect={false} hasTVPreferredFocus />}
+          <Text style={[text.small, { marginLeft: 'auto' }]}>{status}</Text>
         </TVFocusGuideView>
       </View>
       {error && !items.length ? <Message title="Nie udało się wczytać listy" detail={error} action="Spróbuj ponownie" onPress={more} />
@@ -124,7 +128,7 @@ export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jell
             <FlatList data={items} numColumns={COLUMNS} keyExtractor={(i) => i.Id} showsVerticalScrollIndicator={false} contentContainerStyle={s.grid} columnWrapperStyle={{ gap: GAP }}
               initialNumToRender={BATCH} windowSize={7} onEndReached={more} onEndReachedThreshold={1.5}
               ListFooterComponent={error ? <Button title="Wczytaj dalej" detail="Połączenie przerwane" onPress={more} /> : null}
-              renderItem={({ item, index }) => <Card jf={jf} item={item} index={index} width={WIDTH} height={HEIGHT} caption onTarget={remember} onOpen={open} />} />
+              renderItem={({ item, index }) => <Card jf={jf} item={item} index={index} width={WIDTH} height={HEIGHT} caption onFocus={focus} onTarget={remember} onOpen={open} />} />
           </TVFocusGuideView>
         )}
       {panel && <Sheet title={panelTitle[panel]} choices={choices[panel]()} />}
@@ -132,10 +136,9 @@ export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jell
   )
 }
 const s = StyleSheet.create({
-  head: { paddingHorizontal: edge, paddingTop: u(50), paddingBottom: u(20), gap: u(24), zIndex: 1 },
-  title: { flexDirection: 'row', alignItems: 'baseline', gap: u(30) },
-  tools: { flexDirection: 'row', gap: u(20) },
-  input: { fontSize: u(32), color: ink, backgroundColor: glass, borderRadius: u(20), paddingHorizontal: u(30), height: u(84), width: u(1000) },
+  head: { paddingHorizontal: edge, paddingTop: topBar + u(16), paddingBottom: u(14), gap: u(20), zIndex: 1 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: u(15) },
+  input: { fontFamily: 'KindaDisplay', fontSize: u(34), color: ink, backgroundColor: glass, borderRadius: u(19), paddingHorizontal: u(28), height: u(84), width: u(840) },
   grid: { paddingHorizontal: edge, paddingTop: u(24), paddingBottom: u(120), gap: u(34) },
   empty: { paddingHorizontal: edge, paddingTop: u(60) },
 })

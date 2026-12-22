@@ -1,13 +1,29 @@
-import { toneFromBlurhash, toSeconds, type Item, type Jellyfin } from '@kinda/core'
+import { toneFromBlurhash, toSeconds, type Item, type Jellyfin, type Tone } from '@kinda/core'
 import type { Art } from './App'
 
-export function artOf(jf: Jellyfin, item: Item): Art {
+type Picture = { id: string; kind: 'Backdrop' | 'Primary'; tag: string }
+function picture(item: Item): Picture | undefined {
   const own = item.BackdropImageTags?.[0]
   const id = own ? item.Id : item.ParentBackdropItemId
   const tag = own ?? item.ParentBackdropImageTags?.[0]
-  const kind = tag && id ? 'Backdrop' as const : 'Primary' as const
-  const t = tag ?? item.ImageTags?.Primary
-  return { uri: t ? jf.image(tag && id ? id : item.Id, kind, t, 1920) : undefined, tone: toneFromBlurhash(t && item.ImageBlurHashes?.[kind]?.[t]) }
+  if (tag && id) return { id, kind: 'Backdrop', tag }
+  const primary = item.ImageTags?.Primary
+  return primary ? { id: item.Id, kind: 'Primary', tag: primary } : undefined
+}
+// Karty pytają o barwę przy każdym rysowaniu, a rozwinięcie blurhasha to sporo liczenia.
+const tones = new WeakMap<Item, Tone>()
+export function toneOf(item: Item): Tone {
+  let tone = tones.get(item)
+  if (!tone) {
+    const p = picture(item)
+    tone = toneFromBlurhash(p && item.ImageBlurHashes?.[p.kind]?.[p.tag])
+    tones.set(item, tone)
+  }
+  return tone
+}
+export function artOf(jf: Jellyfin, item: Item): Art {
+  const p = picture(item)
+  return { uri: p && jf.image(p.id, p.kind, p.tag, 1920), tone: toneOf(item) }
 }
 export function cardImage(jf: Jellyfin, item: Item, wide: boolean) {
   const primary = item.ImageTags?.Primary

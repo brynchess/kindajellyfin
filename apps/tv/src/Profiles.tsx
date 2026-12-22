@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
+import { Plus } from './icons'
 import { forgetProfile, type Profile } from './store'
 import { dark, edge, glass, ink, text, u } from './theme'
-import { Button, Focusable, Rise } from './ui'
+import { Button, Focusable, Rise, useTone } from './ui'
 
 export function Profiles({ list, onPick, onAdd, onChange }: { list: Profile[]; onPick: (p: Profile) => void; onAdd: () => void; onChange: () => void }) {
   const [removing, setRemoving] = useState<Profile>()
@@ -29,17 +30,18 @@ export function Profiles({ list, onPick, onAdd, onChange }: { list: Profile[]; o
             </Focusable>
           </Rise>
         ))}
-        <Rise delay={list.length * 60}><Focusable label="Dodaj profil" onPress={onAdd} scale={1.1}>{(on) => <Face name="Dodaj" sign="+" on={on} />}</Focusable></Rise>
+        <Rise delay={list.length * 60}><Focusable label="Dodaj profil" onPress={onAdd} scale={1.1}>{(on) => <Face name="Dodaj" sign on={on} />}</Focusable></Rise>
       </View>
       <Text style={text.small}>Przytrzymaj OK na profilu, aby go usunąć.</Text>
     </View>
   )
 }
-function Face({ name, sign, uri, on }: { name: string; sign?: string; uri?: string; on: boolean }) {
+function Face({ name, sign, uri, on }: { name: string; sign?: boolean; uri?: string; on: boolean }) {
+  const { glow } = useTone()
   return (
     <View style={{ alignItems: 'center', gap: u(20), width: u(230) }}>
-      <View style={[s.face, on && { backgroundColor: ink }]}>
-        {uri ? <Image source={{ uri }} style={s.photo} /> : <Text style={[text.hero, on && { color: dark }]}>{sign ?? name[0]?.toUpperCase()}</Text>}
+      <View style={[s.face, { backgroundColor: on ? ink : sign ? glass : glow }]}>
+        {uri ? <Image source={{ uri }} style={s.photo} /> : sign ? <Plus size={u(80)} color={on ? dark : ink} /> : <Text style={[text.hero, { color: dark }]}>{name[0]?.toUpperCase()}</Text>}
       </View>
       <Text numberOfLines={1} style={[text.strong, { opacity: on ? 1 : 0.75 }]}>{name}</Text>
     </View>
@@ -48,6 +50,6 @@ function Face({ name, sign, uri, on }: { name: string; sign?: string; uri?: stri
 const s = StyleSheet.create({
   page: { flex: 1, justifyContent: 'center', gap: u(56), padding: edge },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: u(44) },
-  face: { width: u(210), height: u(210), borderRadius: u(105), padding: u(6), alignItems: 'center', justifyContent: 'center', backgroundColor: glass },
+  face: { width: u(210), height: u(210), borderRadius: u(105), padding: u(6), alignItems: 'center', justifyContent: 'center' },
   photo: { width: u(198), height: u(198), borderRadius: u(99) },
 })
