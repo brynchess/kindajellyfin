@@ -1,1 +1,1 @@
-{ "platforms": ["apple"], "apple": { "modules": ["KindaPlayerModule"] } }
+{ "platforms": ["apple"], "apple": { "modules": ["KindaPlayerModule", "KindaShelfModule"] } }

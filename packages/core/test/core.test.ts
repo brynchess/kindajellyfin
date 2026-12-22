@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeSegment, Browser, carryTracks, chapterAt, defaultSettings, playable, qualitiesOf, readSettings, trickplayFor, trickplayThumb, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, serverCandidates, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
+import { activeSegment, Browser, carryTracks, chapterAt, defaultSettings, playable, qualitiesOf, readSettings, readShelfLink, shelfFor, trickplayFor, trickplayThumb, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, serverCandidates, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
 
 const sub = (Index: number, x: Partial<MediaStream> = {}): MediaStream => ({ Index, Type: 'Subtitle', IsTextSubtitleStream: true, ...x })
 const seg = (Type: Segment['Type'], a: number, b: number): Segment => ({ Type, StartTicks: toTicks(a), EndTicks: toTicks(b) })
@@ -139,4 +139,23 @@ describe('odtwarzanie', () => {
     expect(readSettings('{"segments":{"Intro":"skip"}}')).toEqual({ ...defaultSettings, segments: { ...defaultSettings.segments, Intro: 'skip' } })
     expect([readSettings('zepsute'), readSettings('null'), readSettings()]).toEqual([defaultSettings, defaultSettings, defaultSettings])
   })
+})
+
+describe('ekran główny telewizora', () => {
+  const jf = Jellyfin.resume({ server: 'https://x.pl/jf', token: 't', user: { Id: 'u', Name: 'Ala' } }, { app: 'k', version: '1', name: 'TV', id: '1' })
+  it('zapisuje gotowe zapytania z tokenem w nagłówku, nie w adresie', () => {
+    const shelf = shelfFor(jf, 'u.x', 'carousel')!
+    expect(shelf.sections.flatMap((s) => s.urls)).toHaveLength(3)
+    expect(shelf.sections[0]!.urls[0]).toMatch(/^https:\/\/x\.pl\/jf\/UserItems\/Resume\?userId=u&limit=10/)
+    expect(shelf.headers.Authorization).toContain('Token="t"')
+    expect(JSON.stringify(shelf.sections)).not.toContain('oken')
+  })
+  it('wyłączony nie zostawia danych', () => expect(shelfFor(jf, 'u.x', 'off')).toBeUndefined())
+  it('czyta link do filmu', () => {
+    expect(readShelfLink('kindajellyfin://play?item=abc&profile=u.https___x.pl')).toEqual({ play: true, item: 'abc', profile: 'u.https___x.pl' })
+    expect(readShelfLink('kindajellyfin://open?item=abc&profile=u')?.play).toBe(false)
+    expect(readShelfLink('kindajellyfin://open?item=abc')).toBeUndefined()
+    expect(readShelfLink(null)).toBeUndefined()
+  })
+  it('stare ustawienia dostają duże kadry', () => expect(readSettings('{"step":15}').shelf).toBe('carousel'))
 })

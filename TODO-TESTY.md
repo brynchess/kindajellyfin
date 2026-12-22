@@ -1,3 +1,15 @@
+# Sprawdzenie v0.5.0 na Apple TV (ekran główny telewizora)
+
+Najpierw otwórz aplikację i wybierz profil, a potem postaw kindajellyfin w górnym rzędzie aplikacji.
+
+- [ ] Po ustawieniu fokusu na ikonie widać duże kadry: najpierw „Oglądaj dalej”, potem „Ostatnio dodane”
+- [ ] Wybranie filmu otwiera go w aplikacji od razu na właściwym profilu, a odtwarzanie rusza od zapisanego miejsca
+- [ ] Po obejrzeniu kawałka i wyjściu z aplikacji podpowiedzi się odświeżają
+- [ ] Ustawienia → Ekran główny Apple TV: „Rzędy kart” i „Tylko logo” zmieniają wygląd
+- [ ] Strona filmu: z obsady po prawej stronie „góra” od razu wraca do przycisków
+
+---
+
 # Sprawdzenie v0.4.0 na Apple TV (nowy wygląd)
 
 Gdy coś nie działa, dopisz pod punktem, na którym ekranie i co się stało.

@@ -98,20 +98,21 @@ export function Details({ jf, id, setArt, onOpen, onPerson, onPlay }: Props) {
           <Rise><Text numberOfLines={2} style={[heading(item).length > 18 ? text.hero : text.giant, { maxWidth: u(1250) }]}>{heading(item)}</Text></Rise>
           <Rise delay={50}><Meta facts={[...new Set([...facts(item), item.OfficialRating, rating, ...tags])].filter((x): x is string => !!x)} /></Rise>
           <Rise delay={100}><Text numberOfLines={4} style={[text.body, { maxWidth: u(780) }]}>{item.Overview}</Text></Rise>
-          <Rise delay={150} style={s.row}>
+          {/* Prowadnice na całą szerokość: z karty po prawej „góra” też trafia w przyciski, które stoją po lewej. */}
+          <Rise delay={150}><TVFocusGuideView autoFocus style={s.row}>
             {upNext && <Button autoFocus icon={Play} filled title={`${upNext.UserData?.PlaybackPositionTicks ? 'Wznów' : 'Oglądaj'} ${episodeLabel(upNext) ?? upNext.Name}`} progress={share(upNext)} onPress={playNext} />}
             {source && <Button autoFocus icon={Play} filled title={position > 0 ? 'Wznów' : 'Odtwórz'} progress={share(item)} onPress={() => play(position)} />}
             {source && position > 0 && <Button icon={Back} title="Od początku" onPress={() => play(0)} />}
             {source && item.SeriesId && <Button icon={Tv} title="Cały serial" onPress={() => onOpen(item.SeriesId!)} />}
             <Round icon={Heart} label="Ulubione" active={data?.IsFavorite} filled={data?.IsFavorite} onPress={() => void mark(jf.setFavorite(item.Id, !data?.IsFavorite))} />
             {item.Type !== 'BoxSet' && <Round icon={Check} label="Obejrzane" active={data?.Played} onPress={() => void mark(jf.setPlayed(item.Id, !data?.Played))} />}
-          </Rise>
+          </TVFocusGuideView></Rise>
           {source && (
-            <Rise delay={200} style={s.setup}>
+            <Rise delay={200}><TVFocusGuideView autoFocus style={s.setup}>
               <Button icon={Layers} detail="Wersja" title={describeVersion(source).label} onTarget={remember} onPress={() => setPanel('version')} />
               {audio && <Button icon={AudioLines} detail="Dźwięk" title={describeAudio(audio).label} onTarget={remember} onPress={() => setPanel('audio')} />}
               <Button icon={Captions} detail="Napisy" title={subtitle ? describeSubtitle(subtitle).label : 'Wyłączone'} onTarget={remember} onPress={() => setPanel('subtitle')} />
-            </Rise>
+            </TVFocusGuideView></Rise>
           )}
           {!!error && <Text style={text.small}>Coś się nie udało: {error}</Text>}
         </View>
@@ -122,8 +123,10 @@ export function Details({ jf, id, setArt, onOpen, onPerson, onPlay }: Props) {
             </ScrollView>
           </TVFocusGuideView>
         )}
-        {!!more?.items.length && <Row key={more.key} jf={jf} row={more} first={!source && !upNext && seasons.length < 2} onOpen={open} />}
+        {!!more?.items.length && more.key !== 'similar' && <Row key={more.key} jf={jf} row={more} first={!source && !upNext && seasons.length < 2} onOpen={open} />}
         {cast && <Row jf={jf} row={cast} onOpen={onPerson} />}
+        {/* Podobne wczytują się później, więc stoją na końcu i niczego nie przesuwają pod fokusem. */}
+        {!!more?.items.length && more.key === 'similar' && <Row jf={jf} row={more} onOpen={open} />}
         <View style={{ height: u(80) }} />
       </ScrollView>
       {panel && picked && <Sheet title={panelTitle[panel]} choices={choicesFor(panel, sources, picked, (p) => { setPicked(p); closePanel() })} />}

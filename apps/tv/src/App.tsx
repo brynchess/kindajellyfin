@@ -1,15 +1,16 @@
-import { defaultSettings, defaultTone, Jellyfin, type Device, type Item, type Settings, type Tone, type UserConfig } from '@kinda/core'
+import { defaultSettings, defaultTone, Jellyfin, readShelfLink, toSeconds, type Device, type Item, type Settings, type ShelfLink, type Tone, type UserConfig } from '@kinda/core'
 import { useFonts } from 'expo-font'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BackHandler, StyleSheet, TVEventControl, View } from 'react-native'
+import { AppState, BackHandler, Linking, StyleSheet, TVEventControl, View } from 'react-native'
 import { Details } from './Details'
 import { Home } from './Home'
 import { Library } from './Library'
 import { Login } from './Login'
 import { PlayerScreen, type PlayRequest } from './PlayerScreen'
+import { defaults } from './pickers'
 import { Profiles } from './Profiles'
 import { SettingsScreen } from './SettingsScreen'
-import { device as loadDevice, loadSettings, openProfile, profiles as loadProfiles, saveProfile, saveSettings, type Profile } from './store'
+import { device as loadDevice, loadSettings, openProfile, profileKey, profiles as loadProfiles, refreshShelf, saveProfile, saveSettings, saveShelf, type Profile } from './store'
 import { fonts, topBar } from './theme'
 import { TopBar, type Tab } from './TopBar'
 import { Backdrop, ToneContext } from './ui'
@@ -41,18 +42,64 @@ export function App() {
     setConfig(undefined); setSettings(defaultSettings); setLibraries([])
     if (!jf) return
     let live = true
-    void loadSettings(jf.session!.user.Id).then((s) => { if (live) setSettings(s) })
+    void loadSettings(jf.session!.user.Id).then((s) => { if (live) { setSettings(s); void saveShelf(jf, s.shelf) } })
     jf.config().then((c) => { if (live) setConfig(c) }).catch(() => {}) // bez nich działają ustawienia domyślne serwera
     return () => { live = false }
   }, [jf])
-  const changeSettings = useCallback((s: Settings) => { setSettings(s); if (jf) void saveSettings(jf.session!.user.Id, s) }, [jf])
+  const changeSettings = useCallback((s: Settings) => {
+    setSettings(s)
+    if (!jf) return
+    void saveSettings(jf.session!.user.Id, s)
+    if (s.shelf !== settings.shelf) void saveShelf(jf, s.shelf)
+  }, [jf, settings.shelf])
+  // Po wyjściu z aplikacji ekran główny ma od razu pokazać nowy postęp.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'background') refreshShelf() })
+    return () => sub.remove()
+  }, [])
 
   // Stałe funkcje, żeby zmiana tła nie rysowała od nowa strony głównej.
   const push = useCallback((r: Route) => setStack((st) => [...st, r]), [])
   const openItem = useCallback((id: string) => push({ name: 'details', id }), [push])
   const openPerson = useCallback((person: Item) => push({ name: 'library', person }), [push])
   const openSettings = useCallback(() => { setArt({ tone: defaultTone }); push({ name: 'settings' }) }, [push, setArt])
-  const leave = useCallback(() => setJf(undefined), [])
+  const leave = useCallback(() => { setStack([]); setJf(undefined) }, [])
+
+  // Film wybrany na ekranie głównym telewizora, także wtedy, gdy uruchamia on aplikację.
+  const [link, setLink] = useState<ShelfLink>()
+  useEffect(() => {
+    void Linking.getInitialURL().then((u) => setLink((l) => l ?? readShelfLink(u)))
+    const sub = Linking.addEventListener('url', ({ url }) => setLink(readShelfLink(url)))
+    return () => sub.remove()
+  }, [])
+  useEffect(() => {
+    if (!link || !device || !people) return
+    let live = true
+    const follow = async () => {
+      let client = jf && profileKey(jf) === link.profile ? jf : undefined
+      if (!client) {
+        const profile = people.find((p) => p.key === link.profile)
+        const session = profile && await openProfile(profile)
+        if (!live) return
+        if (!session) return setLink(undefined)
+        client = Jellyfin.resume(session, device)
+      }
+      const details: Route = { name: 'details', id: link.item }
+      let routes: Route[] = [details]
+      if (link.play) {
+        try {
+          let item = await client.item(link.item)
+          if (item.Type === 'Series') { const [next] = await client.nextUp(1, item.Id); if (next) item = await client.item(next.Id) }
+          const source = item.MediaSources?.[0]
+          if (source) routes = [details, { name: 'player', play: { item, picked: defaults(source), startSeconds: toSeconds(item.UserData?.PlaybackPositionTicks), queue: [] } }]
+        } catch { /* szczegóły same pokażą błąd połączenia */ }
+      }
+      if (!live) return
+      setAdding(false); setCovered(false); setJf(client); setStack(routes); setLink(undefined)
+    }
+    void follow()
+    return () => { live = false }
+  }, [device, jf, link, people])
 
   const back = useCallback(() => {
     if (stack.length) setStack((s) => s.slice(0, -1))

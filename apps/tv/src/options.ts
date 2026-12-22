@@ -1,4 +1,4 @@
-import type { SegmentAction, Settings, SubtitleMode, SubtitleStyle } from '@kinda/core'
+import type { SegmentAction, Settings, ShelfLook, SubtitleMode, SubtitleStyle } from '@kinda/core'
 
 /** Wartości list wyboru, wspólne dla ustawień i odtwarzacza. */
 export const RATES = [[0.75, '0,75×'], [1, 'Normalne'], [1.1, '1,1×'], [1.25, '1,25×'], [1.5, '1,5×'], [2, '2×']] as const
@@ -18,4 +18,5 @@ export const MODES: readonly (readonly [SubtitleMode, string])[] = [['Default', 
 export const LANGUAGES: readonly (readonly [string, string])[] = [
   ['', 'Bez preferencji'], ['pol', 'Polski'], ['eng', 'Angielski'], ['ger', 'Niemiecki'], ['fre', 'Francuski'], ['spa', 'Hiszpański'], ['ita', 'Włoski'], ['cze', 'Czeski'], ['ukr', 'Ukraiński'], ['rus', 'Rosyjski'], ['jpn', 'Japoński'], ['kor', 'Koreański'],
 ]
+export const SHELF: readonly (readonly [ShelfLook, string])[] = [['carousel', 'Duże kadry'], ['rows', 'Rzędy kart'], ['off', 'Tylko logo']]
 export const YES_NO = [[true, 'Tak'], [false, 'Nie']] as const

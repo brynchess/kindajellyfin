@@ -14,6 +14,13 @@ mkdir -p build
 exec > >(tee build/setup.log) 2>&1
 export EXPO_TV=1 CI=1
 npm exec -- expo prebuild --clean --platform ios --no-install
+# CocoaPods z Homebrew chowa swoje biblioteki przed zwykłym ruby.
+if ! ruby -e 'require "xcodeproj"' 2>/dev/null; then
+  export GEM_HOME="$PWD/build/gems" GEM_PATH="$PWD/build/gems"
+  gem install --no-document xcodeproj
+fi
+ruby ../../scripts/add-topshelf.rb .
+unset GEM_HOME GEM_PATH
 (cd ios && pod install)
 
 out="$PWD/build"
@@ -27,7 +34,7 @@ if ! xcodebuild -workspace ios/kindajellyfin.xcworkspace -scheme kindajellyfin -
   exit 1
 fi
 app="$out/derived/Build/Products/Release-appletvos/kindajellyfin.app"
-for part in kindajellyfin main.jsbundle Info.plist; do
+for part in kindajellyfin main.jsbundle Info.plist PlugIns/TopShelf.appex/TopShelf; do
   [ -s "$app/$part" ] || { echo "Paczka jest niekompletna: brak $part" >&2; exit 1; }
 done
 # Biblioteki odtwarzacza przychodzą przez SPM w podspecu, a CocoaPods ich nie dołącza do aplikacji.
@@ -43,6 +50,12 @@ for bin in "$app/kindajellyfin" "$app"/Frameworks/*.framework; do
   for lib in $(awk '$1 ~ /^@rpath/ {print $1}' <<<"$libs"); do
     [ -e "$app/Frameworks/${lib#@rpath/}" ] || { echo "Paczka jest niekompletna: $(basename "$bin") wymaga $lib" >&2; exit 1; }
   done
+done
+# Atvloadly czyta uprawnienia z podpisu pliku, więc bez tego podpisu na próbę nie założy wspólnej grupy aplikacji i rozszerzenia.
+for fw in "$app"/Frameworks/*; do codesign --force --sign - "$fw"; done
+for target in "$app/PlugIns/TopShelf.appex" "$app"; do
+  codesign --force --sign - --entitlements topshelf/shared.entitlements "$target"
+  codesign -d --entitlements - --xml "$target" 2>/dev/null | grep group.app.kindajellyfin.tv >/dev/null || { echo "Brak wspólnej grupy w podpisie: $target" >&2; exit 1; }
 done
 ditto "$app" "$out/ipa/Payload/kindajellyfin.app"
 (cd "$out/ipa" && zip -qry ../kindajellyfin-tvos.ipa Payload)
