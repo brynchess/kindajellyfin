@@ -16,7 +16,8 @@
 - [ ] Zewnętrzne pliki napisów w odtwarzaczu (na razie działają tylko napisy z pliku filmu)
 - [ ] Pełne style ASS (libass)
 - [ ] Miniatury przewijania, rozdziały, „nadal oglądasz?”
-- [ ] Szukanie, przeglądanie całych bibliotek, filtry, ulubione, obejrzane
+- [x] Szukanie, przeglądanie całych bibliotek, filtry (też Dolby Vision, HDR, Atmos, ASS, PGS), ulubione, obejrzane
+- [ ] Sprawdzić na telewizorze v0.2.0: fokus w bibliotece i szukaniu, płynność przy dużych zdjęciach, tempo szukania Dolby Vision
 - [ ] Ustawienia: segmenty, wygląd napisów, języki
 - [ ] Ikona i grafiki aplikacji
 - [ ] apps/web według makiety

@@ -1,6 +1,6 @@
 /** Sprawdza klienta na prawdziwym serwerze; domyślnie na publicznym demo Jellyfina. Zmienne: JELLYFIN_URL, JELLYFIN_USER, JELLYFIN_PASSWORD. */
 import { beforeAll, expect, it } from 'vitest'
-import { describeVersion, Jellyfin, nativePlayerProfile, toneFromBlurhash, type Item } from '../src'
+import { Browser, describeVersion, Jellyfin, nativePlayerProfile, toneFromBlurhash, type Item } from '../src'
 
 declare const process: { env: Record<string, string | undefined> }
 const { JELLYFIN_URL = 'https://demo.jellyfin.org/stable', JELLYFIN_USER = 'demo', JELLYFIN_PASSWORD = '' } = process.env
@@ -50,4 +50,28 @@ it('serwer oddaje oryginalny plik z przewijaniem i zapisuje pozycję', async () 
   await jf.report('start', { ...s, seconds: 0 })
   await jf.report('progress', { ...s, seconds: 5 })
   await jf.report('stop', { ...s, seconds: 5 })
+}, 30_000)
+it('przegląda, filtruje i szuka', async () => {
+  const views = await jf.views()
+  const movies = views.find((v) => v.CollectionType === 'movies')!, shows = views.find((v) => v.CollectionType === 'tvshows')
+  const all = new Browser(jf, { view: movies, sort: 'year' }, 5)
+  const first = await all.next()
+  expect(first).toHaveLength(Math.min(5, all.total!))
+  const genre = (await jf.genres(movies.Id))[0]!
+  const some = await new Browser(jf, { view: movies, genre }).next()
+  expect(some.length).toBeGreaterThan(0)
+  expect(some.every((i) => i.Genres?.includes(genre))).toBe(true)
+  expect((await new Browser(jf, { search: movie.Name }).next()).map((i) => i.Id)).toContain(movie.Id)
+  const dv = new Browser(jf, { view: movies, quality: 'dv' })
+  while (!dv.done) await dv.next()
+  expect(dv.seen).toBe(dv.total)
+  if (shows) await expect(new Browser(jf, { view: shows, quality: 'hdr' }).next()).resolves.toBeInstanceOf(Array)
+}, 30_000)
+// Oznaczenie jako nieobejrzane kasuje miejsce wznowienia, więc nie robimy tego na prywatnym serwerze.
+it.skipIf(!!process.env.JELLYFIN_URL)('zmienia ulubione i obejrzane', async () => {
+  expect((await jf.setFavorite(movie.Id, true)).IsFavorite).toBe(true)
+  expect((await new Browser(jf, { state: 'favorite' }).next()).map((i) => i.Id)).toContain(movie.Id)
+  expect((await jf.setFavorite(movie.Id, false)).IsFavorite).toBe(false)
+  expect((await jf.setPlayed(movie.Id, true)).Played).toBe(true)
+  expect((await jf.setPlayed(movie.Id, false)).Played).toBe(false)
 }, 30_000)

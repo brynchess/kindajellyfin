@@ -12,11 +12,11 @@ export function artOf(jf: Jellyfin, item: Item): Art {
 export function cardImage(jf: Jellyfin, item: Item, wide: boolean) {
   const primary = item.ImageTags?.Primary
   if (wide) {
-    if (item.Type === 'Episode' && primary) return jf.image(item.Id, 'Primary', primary, 700)
-    if (item.BackdropImageTags?.[0]) return jf.image(item.Id, 'Backdrop', item.BackdropImageTags[0], 700)
+    if (item.Type === 'Episode' && primary) return jf.image(item.Id, 'Primary', primary, 900)
+    if (item.BackdropImageTags?.[0]) return jf.image(item.Id, 'Backdrop', item.BackdropImageTags[0], 900)
   }
-  if (!wide && item.SeriesId && item.SeriesPrimaryImageTag) return jf.image(item.SeriesId, 'Primary', item.SeriesPrimaryImageTag, 500)
-  return primary ? jf.image(item.Id, 'Primary', primary, 700) : undefined
+  if (!wide && item.SeriesId && item.SeriesPrimaryImageTag) return jf.image(item.SeriesId, 'Primary', item.SeriesPrimaryImageTag, 540)
+  return primary ? jf.image(item.Id, 'Primary', primary, wide ? 900 : 540) : undefined
 }
 export const heading = (i: Item) => i.SeriesName ?? i.Name
 export const episodeLabel = (i: Item) => (i.Type === 'Episode' ? `S${i.ParentIndexNumber ?? '?'} O${i.IndexNumber ?? '?'} ${i.Name}` : undefined)

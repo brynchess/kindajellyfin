@@ -5,7 +5,7 @@ export type Session = { server: string; serverName?: string; token: string; user
 export class ApiError extends Error {
   constructor(readonly status: number, path: string) { super(`Serwer odpowiedział ${status} na ${path}`) }
 }
-type Query = Record<string, string | number | boolean | undefined>
+export type Query = Record<string, string | number | boolean | undefined>
 
 /** Dopuszcza adres bez protokołu i z końcowym ukośnikiem; ścieżka bazowa zostaje. */
 export const normalizeServer = (raw: string) => {
@@ -22,7 +22,8 @@ export const serverCandidates = (raw: string): string[] => {
   return httpFirst ? [`http://${s}`, `https://${s}`] : [`https://${s}`, `http://${s}`]
 }
 
-const FIELDS = 'Overview,Genres,MediaSources'
+// Listy bez MediaSources: opis plików wielokrotnie powiększa odpowiedź, a czyta go dopiero ekran szczegółów.
+const LIST = { fields: 'Overview,Genres', imageTypeLimit: 1, enableImageTypes: 'Primary,Backdrop' }
 
 export class Jellyfin {
   constructor(readonly server: string, readonly device: Device, readonly session?: Session) {}
@@ -96,21 +97,31 @@ export class Jellyfin {
   // Biblioteka
   async views() { return (await this.call<{ Items: Item[] }>('GET', '/UserViews', { userId: this.uid })).Items }
   async resumable(limit = 16) {
-    return (await this.call<{ Items: Item[] }>('GET', '/UserItems/Resume', { userId: this.uid, limit, mediaTypes: 'Video', fields: FIELDS })).Items
+    return (await this.call<{ Items: Item[] }>('GET', '/UserItems/Resume', { userId: this.uid, limit, mediaTypes: 'Video', ...LIST })).Items
   }
   async nextUp(limit = 16) {
-    return (await this.call<{ Items: Item[] }>('GET', '/Shows/NextUp', { userId: this.uid, limit, fields: FIELDS, enableResumable: false })).Items
+    return (await this.call<{ Items: Item[] }>('GET', '/Shows/NextUp', { userId: this.uid, limit, ...LIST, enableResumable: false })).Items
   }
-  latest(parentId: string, limit = 20) { return this.call<Item[]>('GET', '/Items/Latest', { userId: this.uid, parentId, limit, fields: FIELDS }) }
+  latest(parentId: string, limit = 20) { return this.call<Item[]>('GET', '/Items/Latest', { userId: this.uid, parentId, limit, ...LIST }) }
+  /** Ogólne zapytanie o listę; `fields` dopisuje się do domyślnych pól. */
+  items(query: Query) {
+    const { fields, ...rest } = query
+    return this.call<{ Items: Item[]; TotalRecordCount: number }>('GET', '/Items', { userId: this.uid, ...LIST, ...rest, ...(fields ? { fields: `${LIST.fields},${fields}` } : {}) })
+  }
+  async genres(parentId: string) {
+    return (await this.call<{ Items: Item[] }>('GET', '/Genres', { userId: this.uid, parentId, sortBy: 'SortName' })).Items.map((g) => g.Name)
+  }
+  setFavorite(id: string, on: boolean) { return this.call<NonNullable<Item['UserData']>>(on ? 'POST' : 'DELETE', `/UserFavoriteItems/${id}`, { userId: this.uid }) }
+  setPlayed(id: string, on: boolean) { return this.call<NonNullable<Item['UserData']>>(on ? 'POST' : 'DELETE', `/UserPlayedItems/${id}`, { userId: this.uid }) }
   item(id: string) { return this.call<Item>('GET', `/Items/${id}`, { userId: this.uid }) }
   async similar(id: string, limit = 12) {
-    return (await this.call<{ Items: Item[] }>('GET', `/Items/${id}/Similar`, { userId: this.uid, limit, fields: FIELDS })).Items
+    return (await this.call<{ Items: Item[] }>('GET', `/Items/${id}/Similar`, { userId: this.uid, limit, ...LIST })).Items
   }
   async episodes(seriesId: string, seasonId?: string) {
-    return (await this.call<{ Items: Item[] }>('GET', `/Shows/${seriesId}/Episodes`, { userId: this.uid, seasonId, fields: FIELDS })).Items
+    return (await this.call<{ Items: Item[] }>('GET', `/Shows/${seriesId}/Episodes`, { userId: this.uid, seasonId, ...LIST })).Items
   }
   image(id: string, kind: 'Primary' | 'Backdrop' | 'Logo', tag?: string, maxWidth = 1920) {
-    return this.url(`/Items/${id}/Images/${kind}`, { tag, maxWidth, quality: 90 })
+    return this.url(`/Items/${id}/Images/${kind}`, { tag, maxWidth, quality: 85 })
   }
 
   // Odtwarzanie

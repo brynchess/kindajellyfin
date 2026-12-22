@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeSegment, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, serverCandidates, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
+import { activeSegment, Browser, qualitiesOf, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, serverCandidates, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
 
 const sub = (Index: number, x: Partial<MediaStream> = {}): MediaStream => ({ Index, Type: 'Subtitle', IsTextSubtitleStream: true, ...x })
 const seg = (Type: Segment['Type'], a: number, b: number): Segment => ({ Type, StartTicks: toTicks(a), EndTicks: toTicks(b) })
@@ -72,4 +72,45 @@ describe('barwa', () => {
     expect(t).not.toEqual(defaultTone)
   })
   it('znosi braki', () => expect([toneFromBlurhash(), toneFromBlurhash('""""""""')]).toEqual([defaultTone, defaultTone]))
+})
+describe('przeglądanie', () => {
+  const video = (VideoRangeType: string): MediaStream => ({ Index: 0, Type: 'Video', VideoRangeType })
+  it.each([
+    ['DOVIWithHDR10', ['dv', 'hdr']], ['DOVIWithELHDR10Plus', ['dv', 'hdr10plus', 'hdr']], ['DOVIWithSDR', ['dv']], ['DOVIInvalid', []], ['HDR10', ['hdr']], ['HLG', ['hdr']], ['SDR', []],
+  ])('%s', (range, want) => expect([...qualitiesOf({ Id: 'a', MediaStreams: [video(range)] })]).toEqual(want))
+  it('rozpoznaje dźwięk i napisy z pliku', () => expect([...qualitiesOf({ Id: 'a', MediaStreams: [
+    { Index: 1, Type: 'Audio', Codec: 'truehd', Profile: 'Dolby TrueHD + Dolby Atmos' }, sub(2, { Codec: 'PGSSUB' }), sub(3, { Codec: 'ass', IsExternal: true }),
+  ] })]).toEqual(['atmos', 'truehd', 'pgs']))
+
+  type Q = Record<string, unknown>
+  const fake = (answer: (q: Q) => unknown[], total: number) => {
+    const calls: Q[] = []
+    return { calls, jf: { items: async (q: Q) => { calls.push(q); return { Items: answer(q), TotalRecordCount: total } } } as unknown as Jellyfin }
+  }
+  const file = (range: string) => [{ Id: 's', MediaStreams: [video('SDR')] }, { Id: 't', MediaStreams: [video(range)] }]
+  it('znajduje Dolby Vision także w drugiej wersji i idzie do końca', async () => {
+    const all = [0, 1, 2, 3, 4].map((n) => ({ Id: `f${n}`, Name: '', Type: 'Movie', MediaSources: file(n % 2 ? 'DOVI' : 'HDR10') }))
+    const { jf, calls } = fake((q) => all.slice(q.startIndex as number, (q.startIndex as number) + (q.limit as number)), 5)
+    const b = new Browser(jf, { view: { Id: 'v', CollectionType: 'movies' }, quality: 'dv' }, 2)
+    const got = []
+    while (!b.done) got.push(...(await b.next()))
+    expect(got.map((i) => i.Id)).toEqual(['f1', 'f3'])
+    expect(got[0]).not.toHaveProperty('MediaSources')
+    expect([b.seen, b.total, calls.length]).toEqual([5, 5, 3])
+  })
+  it('serial pokazuje raz, choć pasuje kilka sezonów', async () => {
+    const { jf } = fake((q) => (q.ids ? String(q.ids).split(',').map((Id) => ({ Id })) : q.startIndex as number < 4 ? [1, 2].map((n) => ({ Id: `e${q.startIndex}${n}`, SeriesId: 'S', MediaSources: file('DOVI') })) : []), 4)
+    const b = new Browser(jf, { view: { Id: 'v', CollectionType: 'tvshows' }, quality: 'dv' }, 2)
+    const got = []
+    while (!b.done) got.push(...(await b.next()))
+    expect(got.map((i) => i.Id)).toEqual(['S'])
+  })
+  it('po błędzie ponawia tę samą stronę', async () => {
+    let fail = true
+    const { jf, calls } = fake(() => { if (fail) { fail = false; throw new Error('sieć') } return [{ Id: 'a' }] }, 1)
+    const b = new Browser(jf, {})
+    await expect(b.next()).rejects.toThrow('sieć')
+    expect((await b.next()).length).toBe(1)
+    expect(calls.map((c) => c.startIndex)).toEqual([0, 0])
+  })
 })

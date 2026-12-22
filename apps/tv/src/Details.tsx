@@ -1,5 +1,5 @@
 import { describeAudio, describeSubtitle, describeVersion, toSeconds, type Item, type Jellyfin } from '@kinda/core'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { Art } from './App'
 import { artOf, facts, heading } from './media'
@@ -19,6 +19,7 @@ export function Details({ jf, id, setArt, onOpen, onPlay }: Props) {
   const [panel, setPanel] = useState<Panel>()
   const [error, setError] = useState('')
 
+  const open = useCallback((i: Item) => onOpen(i.Id), [onOpen])
   const load = async () => {
     setError('')
     try {
@@ -45,6 +46,12 @@ export function Details({ jf, id, setArt, onOpen, onPlay }: Props) {
   const stream = (n?: number) => source?.MediaStreams?.find((s) => s.Index === n)
   const audio = stream(picked?.audio), subtitle = stream(picked?.subtitle)
   const position = toSeconds(item.UserData?.PlaybackPositionTicks)
+  const dv = source?.MediaStreams?.find((s) => s.Type === 'Video')?.DvProfile
+  const tags = source ? describeVersion(source).tags.map((t) => (t === 'Dolby Vision' && dv ? `${t} (profil ${dv})` : t)) : []
+  const data = item.UserData
+  const mark = async (change: Promise<Item['UserData']>) => {
+    try { const UserData = await change; setItem((i) => i && { ...i, UserData }); setError('') } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+  }
   const play = (startSeconds: number) => picked && onPlay({ item, picked, startSeconds, queue: more?.name === 'Odcinki' ? more.items : [] })
 
   return (
@@ -52,7 +59,7 @@ export function Details({ jf, id, setArt, onOpen, onPlay }: Props) {
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={s.lead}>
           <Rise><Text numberOfLines={2} style={text.hero}>{heading(item)}</Text></Rise>
-          <Rise delay={50}><Text style={text.strong}>{facts(item).join('   ')}</Text></Rise>
+          <Rise delay={50}><Text style={text.strong}>{[...facts(item), ...tags].join('   ')}</Text></Rise>
           <Rise delay={100}><Text numberOfLines={5} style={[text.body, { maxWidth: u(950) }]}>{item.Overview}</Text></Rise>
           {source && (
             <Rise delay={150} style={{ gap: u(26) }}>
@@ -67,8 +74,13 @@ export function Details({ jf, id, setArt, onOpen, onPlay }: Props) {
               </View>
             </Rise>
           )}
+          <Rise delay={200} style={s.row}>
+            <Button title={data?.IsFavorite ? '♥ Ulubione' : '♡ Dodaj do ulubionych'} onPress={() => void mark(jf.setFavorite(item.Id, !data?.IsFavorite))} />
+            <Button title={data?.Played ? '✓ Obejrzane' : 'Oznacz jako obejrzane'} onPress={() => void mark(jf.setPlayed(item.Id, !data?.Played))} />
+          </Rise>
+          {!!error && <Text style={text.small}>Nie udało się zapisać zmiany: {error}</Text>}
         </View>
-        {!!more?.items.length && <Row jf={jf} row={more} first={!source} onFocus={() => {}} onOpen={(i) => onOpen(i.Id)} />}
+        {!!more?.items.length && <Row jf={jf} row={more} first={!source} onOpen={open} />}
         <View style={{ height: u(80) }} />
       </ScrollView>
       {panel && picked && <Sheet title={panelTitle[panel]} choices={choicesFor(panel, sources, picked, (p) => { setPicked(p); setPanel(undefined) })} />}

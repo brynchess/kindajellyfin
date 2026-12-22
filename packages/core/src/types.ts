@@ -2,7 +2,7 @@
 export type StreamType = 'Video' | 'Audio' | 'Subtitle' | 'EmbeddedImage' | 'Data' | 'Lyric'
 export type MediaStream = {
   Index: number; Type: StreamType; Codec?: string; Language?: string; Title?: string; DisplayTitle?: string
-  Profile?: string; Width?: number; Height?: number; Channels?: number; BitRate?: number; VideoRangeType?: string
+  Profile?: string; Width?: number; Height?: number; Channels?: number; BitRate?: number; VideoRangeType?: string; DvProfile?: number
   IsExternal?: boolean; IsForced?: boolean; IsDefault?: boolean; IsHearingImpaired?: boolean
   IsTextSubtitleStream?: boolean; DeliveryUrl?: string; DeliveryMethod?: string
 }
