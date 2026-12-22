@@ -92,7 +92,9 @@ final class KindaPlayerView: ExpoView {
     subtitlePosition = position
     if ready { applySubtitle() }
   }
-  func seek(_ seconds: Double) { Task { await Shared.engine?.seek(to: seconds) } }
+  nonisolated func seek(_ seconds: Double) {
+    Task { @MainActor in await Shared.engine?.seek(to: seconds) }
+  }
 
   private func applyTracks() { applyAudio(); applySubtitle() }
   private func applyAudio() {

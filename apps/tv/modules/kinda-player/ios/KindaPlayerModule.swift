@@ -13,7 +13,7 @@ public final class KindaPlayerModule: Module {
       Prop("subtitlePosition") { (view: KindaPlayerView, position: Int?) in view.setSubtitle(position) }
 
       AsyncFunction("seek") { (view: KindaPlayerView, seconds: Double) in
-        Task { @MainActor in view.seek(seconds) }
+        view.seek(seconds)
       }
     }
   }
