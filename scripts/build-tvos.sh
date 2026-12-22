@@ -52,6 +52,8 @@ for bin in "$app/kindajellyfin" "$app"/Frameworks/*.framework; do
   done
 done
 # Atvloadly czyta uprawnienia z podpisu pliku, więc bez tego podpisu na próbę nie założy wspólnej grupy aplikacji i rozszerzenia.
+# Biblioteki odtwarzacza przychodzą jako pliki tylko do odczytu.
+chmod -R u+w "$app"
 for fw in "$app"/Frameworks/*; do codesign --force --sign - "$fw"; done
 for target in "$app/PlugIns/TopShelf.appex" "$app"; do
   codesign --force --sign - --entitlements topshelf/shared.entitlements "$target"

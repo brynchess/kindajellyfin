@@ -10,7 +10,7 @@ const read = async <T,>(key: string, fallback: T): Promise<T> => {
   try { return JSON.parse((await SecureStore.getItemAsync(key)) ?? '') as T } catch { return fallback }
 }
 
-export const version = '0.5.0'
+export const version = '0.5.1'
 const settingsKey = (userId: string) => `settings.${userId}`
 export const loadSettings = async (userId: string) => readSettings(await SecureStore.getItemAsync(settingsKey(userId)).catch(() => null))
 export const saveSettings = (userId: string, s: Settings) => SecureStore.setItemAsync(settingsKey(userId), JSON.stringify(s))

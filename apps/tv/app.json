@@ -2,7 +2,7 @@
   "expo": {
     "name": "kindajellyfin",
     "slug": "kindajellyfin",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "scheme": "kindajellyfin",
     "userInterfaceStyle": "dark",
     "ios": {

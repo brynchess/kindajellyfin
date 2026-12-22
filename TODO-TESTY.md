@@ -1,4 +1,4 @@
-# Sprawdzenie v0.5.0 na Apple TV (ekran główny telewizora)
+# Sprawdzenie v0.5.1 na Apple TV (ekran główny telewizora)
 
 Najpierw otwórz aplikację i wybierz profil, a potem postaw kindajellyfin w górnym rzędzie aplikacji.
 
