@@ -4,8 +4,10 @@
 - [x] Zatwierdzić architekturę i kierunek wyglądu (docs/PLAN.md)
 - [x] packages/core: logowanie, biblioteki, odtwarzanie, segmenty, ścieżki, testy na żywym serwerze
 - [x] apps/tv: profile, logowanie kodem, strona główna, szczegóły, odtwarzacz (niesprawdzone na urządzeniu)
-- [ ] Repozytorium na GitHubie, token i pierwszy build (.github/workflows/tvos.yml)
-- [ ] Atvloadly na TrueNAS (deploy/atvloadly): SSH, parowanie, instalacja, sprawdzone automatyczne odnowienie
+- [x] Repozytorium na GitHubie i budowanie na Actions (.github/workflows/tvos.yml)
+- [ ] Pierwszy udany build tvOS (log na gałęzi ci-log), potem wydanie: `scripts/publish-github.sh v0.1.0`
+- [x] Atvloadly uruchomione na TrueNAS (deploy/atvloadly)
+- [ ] Atvloadly: parowanie telewizora, Apple ID, instalacja, sprawdzone automatyczne odnowienie
 - [ ] Próba na prawdziwych plikach: Dolby Vision 7 i 8, HDR10, Atmos E-AC-3 i TrueHD, ASS, PGS
 
 ## Faza 2: pierwsza wersja Apple TV
