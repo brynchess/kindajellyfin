@@ -11,6 +11,8 @@ repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 tmp="$(mktemp -d)"
 git clone -q --no-local --single-branch "$repo" "$tmp/public"
 cd "$tmp/public"
+# Publiczna historia zaczyna się od tego commita.
+git replace --graft 1dbb2a92d3b78cd5b4d6b075e8bfdfdc6d088fb9
 mail="$login@users.noreply.github.com"
 # Ta sama historia daje zawsze te same skróty commitów, więc kolejne wysyłki są zwykłym dopisaniem.
 FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f \
