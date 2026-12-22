@@ -30,6 +30,20 @@ app="$out/derived/Build/Products/Release-appletvos/kindajellyfin.app"
 for part in kindajellyfin main.jsbundle Info.plist; do
   [ -s "$app/$part" ] || { echo "Paczka jest niekompletna: brak $part" >&2; exit 1; }
 done
+# Biblioteki odtwarzacza przychodzą przez SPM w podspecu, a CocoaPods ich nie dołącza do aplikacji.
+for fw in "$(dirname "$app")"/AetherLib*.framework; do
+  [ -d "$fw" ] || { echo "Brak bibliotek odtwarzacza w wynikach buildu" >&2; exit 1; }
+  ditto "$fw" "$app/Frameworks/$(basename "$fw")"
+  rm -rf "$app/Frameworks/$(basename "$fw")"/{Headers,PrivateHeaders,Modules}
+done
+# Brak choćby jednej biblioteki zamyka aplikację zaraz po starcie.
+for bin in "$app/kindajellyfin" "$app"/Frameworks/*.framework; do
+  [ -d "$bin" ] && bin="$bin/$(basename "$bin" .framework)"
+  libs=$(otool -L "$bin")
+  for lib in $(awk '$1 ~ /^@rpath/ {print $1}' <<<"$libs"); do
+    [ -e "$app/Frameworks/${lib#@rpath/}" ] || { echo "Paczka jest niekompletna: $(basename "$bin") wymaga $lib" >&2; exit 1; }
+  done
+done
 ditto "$app" "$out/ipa/Payload/kindajellyfin.app"
 (cd "$out/ipa" && zip -qry ../kindajellyfin-tvos.ipa Payload)
 echo "Gotowe: $out/kindajellyfin-tvos.ipa"

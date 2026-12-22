@@ -5,7 +5,9 @@
 - [x] packages/core: logowanie, biblioteki, odtwarzanie, segmenty, ścieżki, testy na żywym serwerze
 - [x] apps/tv: profile, logowanie kodem, strona główna, szczegóły, odtwarzacz (niesprawdzone na urządzeniu)
 - [x] Repozytorium na GitHubie i budowanie na Actions (.github/workflows/tvos.yml)
-- [ ] Pierwszy udany build tvOS (log na gałęzi ci-log), potem wydanie: `scripts/publish-github.sh v0.1.0`
+- [x] Pierwszy udany build tvOS i wydanie
+- [ ] Uruchomienie na telewizorze: v0.1.0 zamykała się na starcie (brak bibliotek AetherLib* w paczce), sprawdzić v0.1.1
+- [ ] Ikona i Top Shelf dla tvOS (teraz pusta plansza)
 - [x] Atvloadly uruchomione na TrueNAS (deploy/atvloadly)
 - [ ] Atvloadly: parowanie telewizora, Apple ID, instalacja, sprawdzone automatyczne odnowienie
 - [ ] Próba na prawdziwych plikach: Dolby Vision 7 i 8, HDR10, Atmos E-AC-3 i TrueHD, ASS, PGS
