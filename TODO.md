@@ -6,7 +6,7 @@
 - [x] apps/tv: profile, logowanie kodem, strona główna, szczegóły, odtwarzacz (niesprawdzone na urządzeniu)
 - [x] Repozytorium na GitHubie i budowanie na Actions (.github/workflows/tvos.yml)
 - [x] Pierwszy udany build tvOS i wydanie
-- [ ] Uruchomienie na telewizorze: v0.1.0 zamykała się na starcie (brak bibliotek AetherLib* w paczce), sprawdzić v0.1.1
+- [ ] Uruchomienie na telewizorze: v0.1.0 brak AetherLib*, v0.1.1 brak cyklu UIScene wymaganego przez tvOS 27 (włączono `enableSceneSupport`), sprawdzić v0.1.2
 - [ ] Ikona i Top Shelf dla tvOS (teraz pusta plansza)
 - [x] Atvloadly uruchomione na TrueNAS (deploy/atvloadly)
 - [ ] Atvloadly: parowanie telewizora, Apple ID, instalacja, sprawdzone automatyczne odnowienie
