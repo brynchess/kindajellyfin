@@ -13,12 +13,41 @@ export const normalizeServer = (raw: string) => {
   return /^https?:\/\//i.test(s) ? s : `http://${s}`
 }
 
+/** Kolejność prób przy łączeniu z serwerem bez wpisanego protokołu: domeny najpierw po HTTPS, lokalne IP / port 8096 po HTTP. */
+export const serverCandidates = (raw: string): string[] => {
+  const s = raw.trim().replace(/\/+$/, '').replace(/\/web(\/.*)?$/i, '')
+  if (!s) return []
+  if (/^https?:\/\//i.test(s)) return [s]
+  const httpFirst = /:8096(\/|$)/i.test(s) || (/^(\d{1,3}(\.\d{1,3}){3}|localhost)(:\d+)?(\/|$)/i.test(s) && !/:(443|8920)(\/|$)/.test(s))
+  return httpFirst ? [`http://${s}`, `https://${s}`] : [`https://${s}`, `http://${s}`]
+}
+
 const FIELDS = 'Overview,Genres,MediaSources'
 
 export class Jellyfin {
   constructor(readonly server: string, readonly device: Device, readonly session?: Session) {}
 
   static resume(session: Session, device: Device) { return new Jellyfin(session.server, device, session) }
+
+  /** Łączy się z serwerem (próbuje HTTPS i HTTP) i zapamiętuje docelowy adres po przekierowaniu, żeby kolejne POST-y nie wpadały w 301 → GET (405). */
+  static async connect(raw: string, device: Device) {
+    let lastError: unknown
+    for (const candidate of serverCandidates(raw)) {
+      const probe = new Jellyfin(candidate, device)
+      try {
+        const res = await fetch(probe.url('/System/Info/Public'), { headers: probe.headers })
+        if (!res.ok) throw new ApiError(res.status, '/System/Info/Public')
+        const info = JSON.parse(await res.text()) as { ServerName: string; Version: string; Id: string }
+        const finalUrl = res.url && /\/System\/Info\/Public\/?(\?.*)?$/i.test(res.url)
+          ? res.url.replace(/\/System\/Info\/Public\/?(\?.*)?$/i, '').replace(/\/+$/, '')
+          : candidate
+        return { client: new Jellyfin(finalUrl || candidate, device), info }
+      } catch (e) {
+        lastError = e
+      }
+    }
+    throw lastError ?? new Error('Nieprawidłowy adres serwera')
+  }
 
   get headers(): Record<string, string> {
     const q = (v: string) => `"${encodeURIComponent(v)}"`

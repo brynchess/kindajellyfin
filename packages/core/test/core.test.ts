@@ -1,11 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { activeSegment, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
+import { activeSegment, defaultSegmentPrefs, defaultTone, describeAudio, describeSubtitle, describeVersion, embeddedPosition, Jellyfin, normalizeServer, parseRelease, serverCandidates, toneFromBlurhash, toTicks, type MediaStream, type Segment } from '../src'
 
 const sub = (Index: number, x: Partial<MediaStream> = {}): MediaStream => ({ Index, Type: 'Subtitle', IsTextSubtitleStream: true, ...x })
 const seg = (Type: Segment['Type'], a: number, b: number): Segment => ({ Type, StartTicks: toTicks(a), EndTicks: toTicks(b) })
 
 describe('adres i nagłówki', () => {
   it.each([['tv.dom:8096/', 'http://tv.dom:8096'], ['https://x.pl/jf/', 'https://x.pl/jf'], ['https://x.pl/web/index.html#/home', 'https://x.pl']])('%s', (a, b) => expect(normalizeServer(a)).toBe(b))
+  it('dobiera kolejność HTTPS/HTTP dla adresu bez protokołu', () => {
+    expect(serverCandidates('jelly.jawba.xyz')).toEqual(['https://jelly.jawba.xyz', 'http://jelly.jawba.xyz'])
+    expect(serverCandidates('192.168.0.10:8096/')).toEqual(['http://192.168.0.10:8096', 'https://192.168.0.10:8096'])
+    expect(serverCandidates('http://jelly.jawba.xyz/')).toEqual(['http://jelly.jawba.xyz'])
+  })
+  it('connect zapamiętuje docelowy adres po przekierowaniu 301', async () => {
+    const orig = globalThis.fetch
+    globalThis.fetch = (async () => ({
+      ok: true, status: 200, url: 'https://jelly.jawba.xyz/System/Info/Public',
+      text: async () => JSON.stringify({ ServerName: 'Dom', Version: '12.4', Id: '1' }),
+    })) as unknown as typeof fetch
+    try {
+      const { client, info } = await Jellyfin.connect('http://jelly.jawba.xyz', { app: 'k', version: '1', name: 'TV', id: '1' })
+      expect(client.server).toBe('https://jelly.jawba.xyz')
+      expect(info.ServerName).toBe('Dom')
+    } finally { globalThis.fetch = orig }
+  })
   it('koduje polskie znaki w nazwie urządzenia', () => {
     const c = new Jellyfin('http://x', { app: 'k', version: '1', name: 'Salon żółty', id: '1' })
     expect(c.headers.Authorization).toMatch(/^[\x20-\x7e]+$/)

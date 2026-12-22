@@ -1,4 +1,4 @@
-import { ApiError, Jellyfin, normalizeServer, type Device } from '@kinda/core'
+import { ApiError, Jellyfin, type Device } from '@kinda/core'
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import { edge, glass, ink, soft, text, u } from './theme'
@@ -21,11 +21,11 @@ export function Login({ device, onDone }: { device: Device; onDone: (c: Jellyfin
     setBusy(false)
   }
   const connect = () => attempt(async () => {
-    const client = new Jellyfin(normalizeServer(address), device)
-    const info = await client.info()
+    const { client, info } = await Jellyfin.connect(address, device)
     const quick = await client.quickConnectEnabled().catch(() => false)
-    if (quick) setCode(await client.quickConnectStart())
-    setServer({ client, name: info.ServerName, quick })
+    const qc = quick ? await client.quickConnectStart().catch(() => undefined) : undefined
+    setCode(qc)
+    setServer({ client, name: info.ServerName, quick: !!qc })
   }, 'Serwer odrzucił połączenie.')
   const finish = (c: Jellyfin) => onDone(Jellyfin.resume({ ...c.session!, serverName: server!.name }, device))
 
