@@ -8,29 +8,29 @@ import { dark, edge, glass, ink, text, u } from './theme'
 /** Element, na który można później oddać fokus. */
 export type FocusTarget = View | null
 type FocusProps = {
-  onPress?: () => void; onFocus?: () => void; onLongPress?: () => void; autoFocus?: boolean; scale?: number; onTarget?: (t: FocusTarget) => void
+  onPress?: () => void; onFocus?: () => void; onBlur?: () => void; onLongPress?: () => void; autoFocus?: boolean; scale?: number; onTarget?: (t: FocusTarget) => void
   style?: StyleProp<ViewStyle>; label?: string; children: (focused: boolean) => ReactNode
 }
 
 /** Każdy element wybierany pilotem. Ruch liczy wątek natywny, więc nie szarpie przy ładowaniu danych. */
-export function Focusable({ onPress, onFocus, onLongPress, autoFocus, scale = 1.06, style, label, children, onTarget }: FocusProps) {
+export function Focusable({ onPress, onFocus, onBlur, onLongPress, autoFocus, scale = 1.06, style, label, children, onTarget }: FocusProps) {
   const [focused, setFocused] = useState(false)
   const ref = useRef<View>(null)
   const v = useRef(new Animated.Value(0)).current
   useEffect(() => { Animated.spring(v, { toValue: focused ? 1 : 0, stiffness: 260, damping: 24, mass: 1, useNativeDriver: true }).start() }, [focused, v])
   return (
     <Pressable ref={ref} hasTVPreferredFocus={autoFocus} accessibilityLabel={label} accessibilityRole="button" onPress={onPress} onLongPress={onLongPress}
-      onFocus={() => { setFocused(true); onTarget?.(ref.current); onFocus?.() }} onBlur={() => setFocused(false)}>
+      onFocus={() => { setFocused(true); onTarget?.(ref.current); onFocus?.() }} onBlur={() => { setFocused(false); onBlur?.() }}>
       <Animated.View style={[style, { transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, scale] }) }] }]}>{children(focused)}</Animated.View>
     </Pressable>
   )
 }
 
-export function Button({ title, detail, ...rest }: Omit<FocusProps, 'children' | 'style' | 'label'> & { title: string; detail?: string }) {
+export function Button({ title, detail, selected, ...rest }: Omit<FocusProps, 'children' | 'style' | 'label'> & { title: string; detail?: string; selected?: boolean }) {
   return (
-    <Focusable {...rest} label={detail ? `${detail}: ${title}` : title} scale={1.05}>
+    <Focusable {...rest} label={(detail ? `${detail}: ${title}` : title) + (selected ? ', wybrane' : '')} scale={1.05}>
       {(on) => (
-        <View style={[s.button, on && s.on]}>
+        <View style={[s.button, selected && s.selected, on && s.on]}>
           {detail && <Text style={[text.small, { opacity: 0.8 }, on && s.onText]}>{detail}</Text>}
           <Text style={[text.strong, on && s.onText]}>{title}</Text>
         </View>
@@ -73,18 +73,19 @@ export function Rise({ children, from = u(36), axis = 'y', delay = 0, style }: {
   return <Animated.View style={[style, { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [axis === 'x' ? { translateX: shift } : { translateY: shift }] }]}>{children}</Animated.View>
 }
 
-export function Message({ title, detail, action, onPress }: { title: string; detail?: string; action?: string; onPress?: () => void }) {
+export function Message({ title, detail, action, onPress, children }: { children?: ReactNode; title: string; detail?: string; action?: string; onPress?: () => void }) {
   return (
     <View style={s.message}>
       <Text style={text.title}>{title}</Text>
       {detail && <Text style={[text.body, { maxWidth: u(1100) }]}>{detail}</Text>}
-      {action && <View style={{ flexDirection: 'row' }}><Button title={action} onPress={onPress} autoFocus /></View>}
+      {action && <View style={{ flexDirection: 'row', gap: u(18) }}><Button title={action} onPress={onPress} autoFocus />{children}</View>}
     </View>
   )
 }
 
 const s = StyleSheet.create({
   button: { paddingVertical: u(17), paddingHorizontal: u(34), borderRadius: u(24), backgroundColor: glass },
+  selected: { backgroundColor: 'rgba(255,255,255,0.34)' },
   on: { backgroundColor: ink },
   onText: { color: dark },
   message: { flex: 1, justifyContent: 'center', gap: u(24), padding: edge },

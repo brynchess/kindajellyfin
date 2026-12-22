@@ -5,7 +5,7 @@ import { Card } from './Card'
 import { edge, text, u } from './theme'
 
 const GAP = u(28)
-export type RowData = { key: string; name: string; wide: boolean; items: Item[] }
+export type RowData = { key: string; name: string; wide: boolean; caption?: boolean; items: Item[] }
 
 /** Rząd pamięta ostatnią kartę (autoFocus przewodnika), więc góra i dół wracają tam, gdzie byliśmy. */
 export const Row = memo(function Row({ jf, row, first, onFocus, onOpen }: { jf: Jellyfin; row: RowData; first?: boolean; onFocus?: (i: Item, rowKey: string) => void; onOpen: (i: Item) => void }) {
@@ -22,7 +22,7 @@ export const Row = memo(function Row({ jf, row, first, onFocus, onOpen }: { jf: 
       <Text style={[text.row, { paddingHorizontal: edge }]}>{row.name}</Text>
       <FlatList ref={list} horizontal data={row.items} keyExtractor={(i) => i.Id} showsHorizontalScrollIndicator={false} contentContainerStyle={s.list} style={{ overflow: 'visible' }}
         getItemLayout={(_, index) => ({ length: width + GAP, offset: edge + (width + GAP) * index, index })} initialNumToRender={7} windowSize={5}
-        renderItem={({ item, index }) => <Card jf={jf} item={item} index={index} width={width} height={height} wide={wide} autoFocus={first && index === 0} onFocus={focus} onOpen={onOpen} />} />
+        renderItem={({ item, index }) => <Card jf={jf} item={item} index={index} width={width} height={height} wide={wide} caption={row.caption} autoFocus={first && index === 0} onFocus={focus} onOpen={onOpen} />} />
     </TVFocusGuideView>
   )
 })

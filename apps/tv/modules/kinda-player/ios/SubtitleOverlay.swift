@@ -5,6 +5,7 @@ import UIKit
 @MainActor
 final class SubtitleOverlay: UIView {
   private var shown: [Int] = []
+  var look = PlayerSubtitleStyle() { didSet { shown = [-1] } } // wymusza narysowanie od nowa
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -17,14 +18,14 @@ final class SubtitleOverlay: UIView {
     guard ids != shown else { return }
     shown = ids
     subviews.forEach { $0.removeFromSuperview() }
-    var bottom = bounds.height * 0.92
+    var bottom = bounds.height * (1 - look.bottom)
     for cue in cues {
       switch cue.body {
       case .image(let image): addSubview(imageView(image))
       case .text(let text): bottom = place(label(NSAttributedString(string: text, attributes: style())), cue.placement, bottom)
       case .richText(let runs):
         let line = NSMutableAttributedString()
-        for run in runs { line.append(NSAttributedString(string: run.text, attributes: style(bold: run.isBold, italic: run.isItalic))) }
+        for run in runs { line.append(NSAttributedString(string: run.text, attributes: style(run))) }
         bottom = place(label(line), cue.placement, bottom)
       }
     }
@@ -40,14 +41,26 @@ final class SubtitleOverlay: UIView {
     return view
   }
 
-  private func style(bold: Bool = false, italic: Bool = false) -> [NSAttributedString.Key: Any] {
-    let size = max(20, bounds.height * 0.048)
-    var font = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .semibold)
-    if italic, let d = font.fontDescriptor.withSymbolicTraits([.traitItalic]) { font = UIFont(descriptor: d, size: size) }
-    let shadow = NSShadow()
-    shadow.shadowColor = UIColor.black
-    shadow.shadowBlurRadius = 6
-    return [.font: font, .foregroundColor: UIColor.white, .shadow: shadow]
+  private func style(_ run: SubtitleTextRun? = nil) -> [NSAttributedString.Key: Any] {
+    let size = max(16, bounds.height * 0.048 * look.scale)
+    var font = UIFont.systemFont(ofSize: size, weight: run?.isBold == true ? .bold : .semibold)
+    if run?.isItalic == true, let d = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) { font = UIFont(descriptor: d, size: size) }
+    var color = Self.color(look.color)
+    if let c = run?.color { color = UIColor(red: CGFloat(c.r) / 255, green: CGFloat(c.g) / 255, blue: CGFloat(c.b) / 255, alpha: 1) }
+    var out: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+    if run?.isUnderlined == true { out[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+    if run?.isStruckThrough == true { out[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+    if !look.box {
+      let shadow = NSShadow()
+      shadow.shadowColor = UIColor.black
+      shadow.shadowBlurRadius = 6
+      out[.shadow] = shadow
+    }
+    return out
+  }
+  private static func color(_ hex: String) -> UIColor {
+    let v = UInt32(hex.dropFirst(), radix: 16) ?? 0xffffff
+    return UIColor(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
   }
 
   private func label(_ text: NSAttributedString) -> UILabel {
@@ -55,12 +68,18 @@ final class SubtitleOverlay: UIView {
     label.numberOfLines = 0
     label.attributedText = text
     label.textAlignment = .center
+    if look.box {
+      label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+      label.layer.cornerRadius = 8
+      label.clipsToBounds = true
+    }
     return label
   }
 
   /// Zwraca nową dolną krawędź, żeby kolejne linie się nie nakładały.
   private func place(_ label: UILabel, _ placement: SubtitleTextPlacement?, _ bottom: CGFloat) -> CGFloat {
-    let size = label.sizeThatFits(CGSize(width: bounds.width * 0.8, height: .greatestFiniteMagnitude))
+    var size = label.sizeThatFits(CGSize(width: bounds.width * 0.8, height: .greatestFiniteMagnitude))
+    if look.box { size.width += 28; size.height += 10 }
     addSubview(label)
     if let p = placement?.position {
       label.frame = CGRect(origin: .zero, size: size)

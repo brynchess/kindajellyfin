@@ -1,25 +1,38 @@
 import { describeAudio, describeSubtitle, describeVersion, toSeconds, type Item, type Jellyfin } from '@kinda/core'
-import { useCallback, useEffect, useState } from 'react'
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BackHandler, ScrollView, StyleSheet, Text, TVFocusGuideView, View } from 'react-native'
 import type { Art } from './App'
-import { artOf, facts, heading } from './media'
+import { artOf, episodeLabel, facts, heading } from './media'
 import { choicesFor, defaults, panelTitle, type Panel, type Picked } from './pickers'
 import type { PlayRequest } from './PlayerScreen'
 import { Row, type RowData } from './Row'
 import { Sheet } from './Sheet'
 import { edge, H, text, u } from './theme'
-import { Button, Message, Rise } from './ui'
+import { Button, Message, Rise, type FocusTarget } from './ui'
 
-type Props = { jf: Jellyfin; id: string; setArt: (a: Art) => void; onOpen: (id: string) => void; onPlay: (p: PlayRequest) => void }
+type Props = { jf: Jellyfin; id: string; setArt: (a: Art) => void; onOpen: (id: string) => void; onPerson: (p: Item) => void; onPlay: (p: PlayRequest) => void }
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-export function Details({ jf, id, setArt, onOpen, onPlay }: Props) {
+export function Details({ jf, id, setArt, onOpen, onPerson, onPlay }: Props) {
   const [item, setItem] = useState<Item>()
   const [more, setMore] = useState<RowData>()
+  const [seasons, setSeasons] = useState<Item[]>([])
+  const [season, setSeason] = useState<string>()
+  const [upNext, setUpNext] = useState<Item>()
   const [picked, setPicked] = useState<Picked>()
   const [panel, setPanel] = useState<Panel>()
   const [error, setError] = useState('')
+  const wanted = useRef<string>(undefined)
+  const focused = useRef<FocusTarget>(null)
+  const remember = useCallback((t: FocusTarget) => { focused.current = t }, [])
 
-  const open = useCallback((i: Item) => onOpen(i.Id), [onOpen])
+  const openSeason = async (series: string, seasonId?: string) => {
+    wanted.current = seasonId
+    setSeason(seasonId)
+    const items = await jf.episodes(series, seasonId)
+    // Szybkie przejście po sezonach: liczy się ostatni wybrany, nie ostatni wczytany.
+    if (wanted.current === seasonId) setMore({ key: `season-${seasonId}`, name: 'Odcinki', wide: true, items })
+  }
   const load = async () => {
     setError('')
     try {
@@ -27,17 +40,29 @@ export function Details({ jf, id, setArt, onOpen, onPlay }: Props) {
       setItem(i)
       setArt(artOf(jf, i))
       if (i.MediaSources?.[0]) setPicked(defaults(i.MediaSources[0]))
-      const series = i.Type === 'Series' ? i.Id : i.SeriesId
-      const items = series ? await jf.episodes(series, i.SeasonId) : await jf.similar(id)
-      setMore({ key: 'more', name: series ? 'Odcinki' : 'Podobne', wide: !!series, items })
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+      if (i.Type === 'Series') {
+        const [list, [next]] = await Promise.all([jf.seasons(i.Id), jf.nextUp(1, i.Id)])
+        setSeasons(list); setUpNext(next)
+        await openSeason(i.Id, next?.SeasonId ?? (list.find((s) => s.IndexNumber !== 0) ?? list[0])?.Id)
+      } else if (i.SeriesId) await openSeason(i.SeriesId, i.SeasonId)
+      else if (i.Type === 'BoxSet') setMore({ key: 'set', name: 'W kolekcji', wide: false, items: await jf.inCollection(i.Id) })
+      else setMore({ key: 'similar', name: 'Podobne', wide: false, items: await jf.similar(id) })
+    } catch (e) { setError(message(e)) }
   }
   useEffect(() => { void load() }, [id])
+  const closePanel = () => { setPanel(undefined); setTimeout(() => focused.current?.requestTVFocus(), 60) }
   useEffect(() => {
     if (!panel) return
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setPanel(undefined); return true })
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { closePanel(); return true })
     return () => sub.remove()
   }, [panel])
+
+  const open = useCallback((i: Item) => onOpen(i.Id), [onOpen])
+  const cast = useMemo<RowData | undefined>(() => {
+    const seen = new Set<string>()
+    const people = (item?.People ?? []).filter((p) => !seen.has(p.Id) && seen.add(p.Id)).slice(0, 24)
+    return people.length ? { key: 'cast', name: 'Obsada i twórcy', wide: false, caption: true, items: people.map((p) => ({ Id: p.Id, Name: p.Name, Type: 'Person', ImageTags: p.PrimaryImageTag ? { Primary: p.PrimaryImageTag } : undefined })) } : undefined
+  }, [item?.People])
 
   if (error && !item) return <Message title="Nie udało się wczytać tytułu" detail={error} action="Spróbuj ponownie" onPress={load} />
   if (!item) return null
@@ -48,46 +73,67 @@ export function Details({ jf, id, setArt, onOpen, onPlay }: Props) {
   const position = toSeconds(item.UserData?.PlaybackPositionTicks)
   const dv = source?.MediaStreams?.find((s) => s.Type === 'Video')?.DvProfile
   const tags = source ? describeVersion(source).tags.map((t) => (t === 'Dolby Vision' && dv ? `${t} (profil ${dv})` : t)) : []
+  const rating = item.CommunityRating ? `★ ${item.CommunityRating.toLocaleString('pl', { maximumFractionDigits: 1 })}` : undefined
   const data = item.UserData
+  const queue = more?.wide ? more.items : []
   const mark = async (change: Promise<Item['UserData']>) => {
-    try { const UserData = await change; setItem((i) => i && { ...i, UserData }); setError('') } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    try { const UserData = await change; setItem((i) => i && { ...i, UserData }); setError('') } catch (e) { setError(message(e)) }
   }
-  const play = (startSeconds: number) => picked && onPlay({ item, picked, startSeconds, queue: more?.name === 'Odcinki' ? more.items : [] })
+  const play = (startSeconds: number) => picked && onPlay({ item, picked, startSeconds, queue })
+  const playNext = async () => {
+    try {
+      const full = await jf.item(upNext!.Id)
+      const first = full.MediaSources?.[0]
+      if (first) onPlay({ item: full, picked: defaults(first), startSeconds: toSeconds(full.UserData?.PlaybackPositionTicks), queue })
+      else setError('Ten odcinek nie ma pliku.')
+    } catch (e) { setError(message(e)) }
+  }
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={s.lead}>
           <Rise><Text numberOfLines={2} style={text.hero}>{heading(item)}</Text></Rise>
-          <Rise delay={50}><Text style={text.strong}>{[...facts(item), ...tags].join('   ')}</Text></Rise>
+          <Rise delay={50}><Text style={text.strong}>{[...facts(item), item.OfficialRating, rating, ...tags].filter(Boolean).join('   ')}</Text></Rise>
           <Rise delay={100}><Text numberOfLines={5} style={[text.body, { maxWidth: u(950) }]}>{item.Overview}</Text></Rise>
+          {upNext && <Rise delay={150} style={s.row}><Button autoFocus detail={upNext.UserData?.PlaybackPositionTicks ? 'Wznów' : 'Oglądaj'} title={episodeLabel(upNext) ?? upNext.Name} onPress={playNext} /></Rise>}
           {source && (
             <Rise delay={150} style={{ gap: u(26) }}>
               <View style={s.row}>
                 <Button autoFocus title={position > 0 ? 'Wznów' : 'Odtwórz'} onPress={() => play(position)} />
                 {position > 0 && <Button title="Od początku" onPress={() => play(0)} />}
+                {item.SeriesId && <Button title="Cały serial" onPress={() => onOpen(item.SeriesId!)} />}
               </View>
               <View style={s.row}>
-                <Button detail="Wersja" title={describeVersion(source).label} onPress={() => setPanel('version')} />
-                {audio && <Button detail="Dźwięk" title={describeAudio(audio).label} onPress={() => setPanel('audio')} />}
-                <Button detail="Napisy" title={subtitle ? describeSubtitle(subtitle).label : 'Wyłączone'} onPress={() => setPanel('subtitle')} />
+                <Button detail="Wersja" title={describeVersion(source).label} onTarget={remember} onPress={() => setPanel('version')} />
+                {audio && <Button detail="Dźwięk" title={describeAudio(audio).label} onTarget={remember} onPress={() => setPanel('audio')} />}
+                <Button detail="Napisy" title={subtitle ? describeSubtitle(subtitle).label : 'Wyłączone'} onTarget={remember} onPress={() => setPanel('subtitle')} />
               </View>
             </Rise>
           )}
           <Rise delay={200} style={s.row}>
             <Button title={data?.IsFavorite ? '♥ Ulubione' : '♡ Dodaj do ulubionych'} onPress={() => void mark(jf.setFavorite(item.Id, !data?.IsFavorite))} />
-            <Button title={data?.Played ? '✓ Obejrzane' : 'Oznacz jako obejrzane'} onPress={() => void mark(jf.setPlayed(item.Id, !data?.Played))} />
+            {item.Type !== 'BoxSet' && <Button title={data?.Played ? '✓ Obejrzane' : 'Oznacz jako obejrzane'} onPress={() => void mark(jf.setPlayed(item.Id, !data?.Played))} />}
           </Rise>
-          {!!error && <Text style={text.small}>Nie udało się zapisać zmiany: {error}</Text>}
+          {!!error && <Text style={text.small}>Coś się nie udało: {error}</Text>}
         </View>
-        {!!more?.items.length && <Row jf={jf} row={more} first={!source} onOpen={open} />}
+        {seasons.length > 1 && (
+          <TVFocusGuideView autoFocus style={{ paddingBottom: u(30) }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ overflow: 'visible' }} contentContainerStyle={s.seasons}>
+              {seasons.map((x) => <Button key={x.Id} title={x.Name} selected={x.Id === season} onPress={() => { openSeason(item.Id, x.Id).catch((e) => setError(message(e))) }} />)}
+            </ScrollView>
+          </TVFocusGuideView>
+        )}
+        {!!more?.items.length && <Row key={more.key} jf={jf} row={more} first={!source && !upNext && seasons.length < 2} onOpen={open} />}
+        {cast && <Row jf={jf} row={cast} onOpen={onPerson} />}
         <View style={{ height: u(80) }} />
       </ScrollView>
-      {panel && picked && <Sheet title={panelTitle[panel]} choices={choicesFor(panel, sources, picked, (p) => { setPicked(p); setPanel(undefined) })} />}
+      {panel && picked && <Sheet title={panelTitle[panel]} choices={choicesFor(panel, sources, picked, (p) => { setPicked(p); closePanel() })} />}
     </View>
   )
 }
 const s = StyleSheet.create({
   lead: { minHeight: H * 0.82, justifyContent: 'flex-end', gap: u(24), paddingHorizontal: edge, paddingBottom: u(44), paddingTop: u(120) },
   row: { flexDirection: 'row', gap: u(22) },
+  seasons: { paddingHorizontal: edge, paddingVertical: u(10), gap: u(18) },
 })

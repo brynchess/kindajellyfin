@@ -28,6 +28,16 @@ final class KindaPlayerView: ExpoView {
   private var ready = false
   private var audioPosition: Int?
   private var subtitlePosition: Int?
+  private var externalSubtitle: Int?
+  private var files: [PlayerSubtitleFile] = []
+  private var headers: [String: String] = [:]
+  /// Numer z Jellyfina → ścieżka dodana do silnika. Każde wczytanie pliku zaczyna od zera.
+  private var registered: [Int: Int] = [:]
+  private var rate = 1.0
+  private var audioDelay = 0.0
+  private var subtitleDelay = 0.0
+  private var cues: [SubtitleCue] = []
+  private var cueTime = 0.0
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -59,15 +69,23 @@ final class KindaPlayerView: ExpoView {
     guard let engine = Shared.engine else { return onStatus(["state": "error", "message": "Nie udało się uruchomić odtwarzacza"]) }
     guard let source, source.url != loadedURL, let url = URL(string: source.url) else { return }
     loadedURL = source.url
+    files = source.externalSubtitles
+    headers = source.headers
+    registered = [:]
+    var options = LoadOptions(httpHeaders: source.headers)
+    options.audioBridgeMode = source.lossless ? .lossless : .surroundCompat
+    options.audioDelaySeconds = audioDelay
     ready = false
     loading?.cancel()
-    loading = Task { [weak self] in
+    loading = Task { [weak self, options] in
       do {
         try await engine.load(url: url, startPosition: source.startSeconds > 0 ? source.startSeconds : nil,
-                              options: LoadOptions(httpHeaders: source.headers))
+                              options: options)
         guard let self, !Task.isCancelled else { return }
         self.ready = true
         self.applyTracks()
+        // Silnik jest wspólny i pamięta tempo poprzedniego filmu.
+        engine.setRate(Float(self.rate))
         if self.paused { engine.pause() }
       } catch is CancellationError {
         // Nowszy film zastąpił ten; to nie jest błąd.
@@ -92,6 +110,31 @@ final class KindaPlayerView: ExpoView {
     subtitlePosition = position
     if ready { applySubtitle() }
   }
+  func setExternalSubtitle(_ index: Int?) {
+    guard index != externalSubtitle else { return }
+    externalSubtitle = index
+    if ready { applySubtitle() }
+  }
+  func setRate(_ value: Double) {
+    guard value != rate else { return }
+    rate = value
+    if ready { Shared.engine?.setRate(Float(value)) }
+  }
+  func setAudioDelay(_ seconds: Double) {
+    guard seconds != audioDelay else { return }
+    audioDelay = seconds
+    if ready { Shared.engine?.setAudioDelay(seconds) }
+  }
+  func setSubtitleDelay(_ seconds: Double) {
+    subtitleDelay = seconds
+    showCues()
+  }
+  func setSubtitleStyle(_ style: PlayerSubtitleStyle) { subtitles.look = style; showCues() }
+
+  private func showCues() {
+    let time = cueTime - subtitleDelay
+    subtitles.show(cues.filter { $0.startTime <= time && time < $0.endTime })
+  }
   nonisolated func seek(_ seconds: Double) {
     Task { @MainActor in await Shared.engine?.seek(to: seconds) }
   }
@@ -105,6 +148,12 @@ final class KindaPlayerView: ExpoView {
   }
   private func applySubtitle() {
     guard let engine = Shared.engine else { return }
+    if let index = externalSubtitle, let file = files.first(where: { $0.index == index }), let url = URL(string: file.url) {
+      let id = registered[index] ?? engine.addExternalSubtitleTrack(ExternalSubtitleTrack(url: url, httpHeaders: headers, formatHint: file.format)).id
+      registered[index] = id
+      engine.selectSubtitleTrack(index: id)
+      return
+    }
     let tracks = engine.subtitleTracks.filter { !$0.isExternal }
     if let p = subtitlePosition, tracks.indices.contains(p) { engine.selectSubtitleTrack(index: tracks[p].id) } else { engine.clearSubtitle() }
   }
@@ -135,7 +184,9 @@ final class KindaPlayerView: ExpoView {
     }.store(in: &bag)
 
     engine.$subtitleCues.combineLatest(engine.clock.$sourceTime).receive(on: RunLoop.main).sink { [weak self] cues, time in
-      self?.subtitles.show(cues.filter { $0.startTime <= time && time < $0.endTime })
+      self?.cues = cues
+      self?.cueTime = time
+      self?.showCues()
     }.store(in: &bag)
   }
 }

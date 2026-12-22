@@ -2,7 +2,7 @@
   "expo": {
     "name": "kindajellyfin",
     "slug": "kindajellyfin",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "app.kindajellyfin.tv",
@@ -13,7 +13,13 @@
     },
     "android": { "package": "app.kindajellyfin.tv" },
     "plugins": [
-      ["@react-native-tvos/config-tv", { "isTV": true }],
+      ["@react-native-tvos/config-tv", { "isTV": true, "appleTVImages": {
+        "iconLayers": { "front": "./assets/icon-front.png", "back": "./assets/icon-back.png" },
+        "iconSmallLayers": { "front": "./assets/small-front.png", "back": "./assets/small-back.png" },
+        "iconSmall2xLayers": { "front": "./assets/small2x-front.png", "back": "./assets/small2x-back.png" },
+        "topShelf": "./assets/shelf.png", "topShelf2x": "./assets/shelf2x.png",
+        "topShelfWide": "./assets/shelf-wide.png", "topShelfWide2x": "./assets/shelf-wide2x.png"
+      } }],
       ["expo-build-properties", { "ios": { "deploymentTarget": "17.4", "useFrameworks": "dynamic", "enableSceneSupport": true } }],
       "expo-secure-store"
     ]

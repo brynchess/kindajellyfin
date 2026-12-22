@@ -1,4 +1,4 @@
-import type { Device, Session } from '@kinda/core'
+import { readSettings, type Device, type Session, type Settings } from '@kinda/core'
 import * as SecureStore from 'expo-secure-store'
 import { Platform } from 'react-native'
 
@@ -9,13 +9,18 @@ const read = async <T,>(key: string, fallback: T): Promise<T> => {
   try { return JSON.parse((await SecureStore.getItemAsync(key)) ?? '') as T } catch { return fallback }
 }
 
+export const version = '0.3.0'
+const settingsKey = (userId: string) => `settings.${userId}`
+export const loadSettings = async (userId: string) => readSettings(await SecureStore.getItemAsync(settingsKey(userId)).catch(() => null))
+export const saveSettings = (userId: string, s: Settings) => SecureStore.setItemAsync(settingsKey(userId), JSON.stringify(s))
+
 export async function device(): Promise<Device> {
   let id = await SecureStore.getItemAsync('device')
   if (!id) {
     id = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
     await SecureStore.setItemAsync('device', id)
   }
-  return { app: 'kindajellyfin', version: '0.2.0', name: Platform.OS === 'ios' ? 'Apple TV' : 'Android TV', id }
+  return { app: 'kindajellyfin', version, name: Platform.OS === 'ios' ? 'Apple TV' : 'Android TV', id }
 }
 export const profiles = () => read<Profile[]>(LIST, [])
 export async function saveProfile({ token, ...rest }: Session) {

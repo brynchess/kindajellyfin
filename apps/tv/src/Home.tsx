@@ -7,7 +7,7 @@ import { Row, type RowData } from './Row'
 import { edge, H, text, u } from './theme'
 import { Button, Message, Rise } from './ui'
 
-export const Home = memo(function Home({ jf, active, setArt, onOpen, onLibrary, onSwitch }: { jf: Jellyfin; active: boolean; setArt: (a: Art) => void; onOpen: (id: string) => void; onLibrary: (view?: Item) => void; onSwitch: () => void }) {
+export const Home = memo(function Home({ jf, active, setArt, onOpen, onLibrary, onSettings, onSwitch }: { jf: Jellyfin; active: boolean; setArt: (a: Art) => void; onOpen: (id: string) => void; onLibrary: (view?: Item) => void; onSettings: () => void; onSwitch: () => void }) {
   const [rows, setRows] = useState<RowData[]>()
   const [libraries, setLibraries] = useState<Item[]>([])
   const [error, setError] = useState('')
@@ -17,11 +17,11 @@ export const Home = memo(function Home({ jf, active, setArt, onOpen, onLibrary, 
 
   const load = useCallback(async () => {
     try {
-      const [resume, next, views] = await Promise.all([jf.resumable(), jf.nextUp(), jf.views()])
-      const usable = views.filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows' || !v.CollectionType)
+      const [resume, next, views, loved] = await Promise.all([jf.resumable(), jf.nextUp(), jf.views(), jf.favorites()])
+      const usable = views.filter((v) => v.CollectionType === 'movies' || v.CollectionType === 'tvshows' || v.CollectionType === 'boxsets' || !v.CollectionType)
       setLibraries(usable)
-      const latest = await Promise.all(usable.map(async (v) => ({ key: v.Id, name: `Nowe: ${v.Name}`, wide: false, items: await jf.latest(v.Id) })))
-      setRows([{ key: 'resume', name: 'Oglądaj dalej', wide: true, items: resume }, { key: 'next', name: 'Następne odcinki', wide: true, items: next }, ...latest].filter((r) => r.items.length))
+      const latest = await Promise.all(usable.filter((v) => v.CollectionType !== 'boxsets').map(async (v) => ({ key: v.Id, name: `Nowe: ${v.Name}`, wide: false, items: await jf.latest(v.Id) })))
+      setRows([{ key: 'resume', name: 'Oglądaj dalej', wide: true, items: resume }, { key: 'next', name: 'Następne odcinki', wide: true, items: next }, ...latest, { key: 'loved', name: 'Ulubione', wide: false, items: loved }].filter((r) => r.items.length))
       setError('')
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
   }, [jf])
@@ -42,6 +42,7 @@ export const Home = memo(function Home({ jf, active, setArt, onOpen, onLibrary, 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, overflow: 'visible' }} contentContainerStyle={{ gap: u(18) }}>
           {libraries.map((v) => <Button key={v.Id} title={v.Name} onPress={() => onLibrary(v)} />)}
         </ScrollView>
+        <Button title="Ustawienia" onPress={onSettings} />
         <Button title={jf.session!.user.Name} detail="Profil" onPress={onSwitch} />
       </TVFocusGuideView>
       <View style={s.hero}>

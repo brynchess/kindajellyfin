@@ -1,25 +1,30 @@
-import { activeSegment, embeddedPosition, nativePlayerProfile, segmentLabel, toSeconds, type Item, type Jellyfin, type MediaSource, type Segment } from '@kinda/core'
+import { activeSegment, carryTracks, embeddedPosition, nativePlayerProfile, playable, segmentLabel, subtitleColor, subtitleFormat, subtitleMargin, subtitleScale, toSeconds, trickplayFor, type Item, type Jellyfin, type MediaSource, type Segment, type Settings } from '@kinda/core'
 import { useKeepAwake } from 'expo-keep-awake'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, BackHandler, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import { KindaPlayer, type PlayerHandle, type PlayerState } from '../modules/kinda-player/src'
 import { episodeLabel, heading } from './media'
-import { choicesFor, defaults, panelTitle, type Panel, type Picked } from './pickers'
-import { Sheet } from './Sheet'
-import { edge, ink, text, u } from './theme'
+import { AUDIO_DELAYS, RATES, SIZES, SUBTITLE_DELAYS } from './options'
+import { chapterChoices, choicesFor, defaults, labelOf, panelTitle, valueChoices, type Panel, type Picked } from './pickers'
+import { Scrubber } from './Scrubber'
+import { Sheet, type Choice } from './Sheet'
+import { edge, text, u } from './theme'
 import { Button, Message, Rise } from './ui'
 
-export type PlayRequest = { item: Item; picked: Picked; startSeconds: number; queue: Item[] }
+/** `auto` liczy odcinki włączone bez udziału widza. */
+export type PlayRequest = { item: Item; picked: Picked; startSeconds: number; queue: Item[]; rate?: number; auto?: number }
 type Ready = { source: MediaSource; url: string; session: string; start: number }
-const clock = (s: number) => {
-  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = String(Math.floor(s % 60)).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
-}
+type AnyPanel = Panel | 'chapters' | 'more' | 'rate' | 'subtitleDelay' | 'audioDelay' | 'size'
+const TITLES: Record<AnyPanel, string> = { ...panelTitle, chapters: 'Rozdziały', more: 'Więcej', rate: 'Tempo', subtitleDelay: 'Opóźnienie napisów', audioDelay: 'Opóźnienie dźwięku', size: 'Rozmiar napisów' }
 const FORMATS: Record<string, string> = { dolbyVision: 'Dolby Vision', hdr10: 'HDR10', hdr10Plus: 'HDR10+', hlg: 'HLG' }
+type Props = {
+  jf: Jellyfin; request: PlayRequest; settings: Settings; autoNext: boolean
+  onSettings: (s: Settings) => void; onExit: () => void; onNext: (p: PlayRequest) => void
+}
 
-export function PlayerScreen({ jf, request, onExit, onNext }: { jf: Jellyfin; request: PlayRequest; onExit: () => void; onNext: (p: PlayRequest) => void }) {
+export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onExit, onNext }: Props) {
   useKeepAwake()
-  const { item, queue } = request
+  const { item } = request
   const player = useRef<PlayerHandle>(null)
   const time = useRef(request.startSeconds)
   const [shownTime, setShownTime] = useState(request.startSeconds)
@@ -32,16 +37,30 @@ export function PlayerScreen({ jf, request, onExit, onNext }: { jf: Jellyfin; re
   const [format, setFormat] = useState('sdr')
   const [duration, setDuration] = useState(toSeconds(item.RunTimeTicks))
   const [visible, setVisible] = useState(true)
-  const [panel, setPanel] = useState<Panel>()
+  const [panel, setPanel] = useState<AnyPanel>()
   const [stay, setStay] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [queue, setQueue] = useState(request.queue)
+  const [rate, setRate] = useState(request.rate ?? 1)
+  const [subtitleDelay, setSubtitleDelay] = useState(0)
+  const [audioDelay, setAudioDelay] = useState(0)
+  const [target, setTarget] = useState<number>()
+  const [toBar, setToBar] = useState(false)
+  const aim = useRef<number>(undefined)
+  const onBar = useRef(false)
+  const touched = useRef(false)
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const commit = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const hold = useRef<ReturnType<typeof setInterval>>(undefined)
   const fade = useRef(new Animated.Value(1)).current
 
-  const next = queue[queue.findIndex((q) => q.Id === item.Id) + 1]
-  const hasNext = queue.some((q) => q.Id === item.Id) && !!next
-  const segment = activeSegment(segments, shownTime)
-  const offerNext = hasNext && !stay && segment?.type === 'Outro'
-  const hud = visible || paused || !!panel
+  const at = queue.findIndex((q) => q.Id === item.Id)
+  const next = at >= 0 ? queue[at + 1] : undefined
+  const segment = activeSegment(segments, shownTime, settings.segments)
+  const offerNext = !!next && !stay && segment?.type === 'Outro'
+  const hud = visible || paused || !!panel || target !== undefined
+  const chapters = item.Chapters ?? []
+  const trickplay = useMemo(() => (ready ? trickplayFor(item, ready.source.Id) : undefined), [item, ready])
 
   const wake = useCallback(() => {
     setVisible(true)
@@ -54,6 +73,24 @@ export function PlayerScreen({ jf, request, onExit, onNext }: { jf: Jellyfin; re
     setShownTime(t)
     void player.current?.seek(t)
   }, [duration])
+
+  // Kilka naciśnięć z rzędu to jeden skok: film rusza dopiero, gdy widz przestanie wybierać.
+  const land = useCallback(() => {
+    clearTimeout(commit.current)
+    if (aim.current !== undefined) seek(aim.current)
+    aim.current = undefined
+    setTarget(undefined)
+  }, [seek])
+  const nudge = useCallback((by: number) => {
+    const t = Math.max(0, Math.min((aim.current ?? time.current) + by, duration ? duration - 1 : Infinity))
+    aim.current = t
+    setTarget(t)
+    wake()
+    clearTimeout(commit.current)
+    commit.current = setTimeout(land, 900)
+  }, [duration, land, wake])
+  const release = () => { clearInterval(hold.current); hold.current = undefined }
+  useEffect(() => () => { release(); clearTimeout(commit.current); clearTimeout(idle.current) }, [])
 
   // Zmiana wersji ładuje inny plik od bieżącej chwili; dźwięk i napisy przełącza sam odtwarzacz.
   useEffect(() => {
@@ -69,7 +106,14 @@ export function PlayerScreen({ jf, request, onExit, onNext }: { jf: Jellyfin; re
     return () => { live = false }
   }, [jf, item.Id, picked.sourceId])
 
-  useEffect(() => { jf.segments(item.Id).then(setSegments).catch(() => {}); wake(); return () => clearTimeout(idle.current) }, [jf, item.Id, wake])
+  useEffect(() => { jf.segments(item.Id).then(setSegments).catch(() => {}); wake() }, [jf, item.Id, wake])
+  // Lista ze szczegółów kończy się na sezonie; na jego końcu dobieramy cały serial, bez odcinków specjalnych.
+  useEffect(() => {
+    if (next || !item.SeriesId || item.Type !== 'Episode') return
+    let live = true
+    jf.episodes(item.SeriesId).then((all) => { if (live) setQueue(all.filter((e) => e.ParentIndexNumber !== 0 || e.Id === item.Id)) }).catch(() => {})
+    return () => { live = false }
+  }, [jf, item.Id])
 
   const latest = useRef({ paused, picked })
   latest.current = { paused, picked }
@@ -84,94 +128,146 @@ export function PlayerScreen({ jf, request, onExit, onNext }: { jf: Jellyfin; re
     return () => { clearInterval(t); void send('stop') }
   }, [jf, item.Id, ready])
 
-  const goNext = useCallback(async () => {
+  const goNext = useCallback(async (byHand: boolean) => {
     if (!next) return onExit()
+    const auto = byHand || touched.current ? 0 : (request.auto ?? 0) + 1
+    if (settings.stillWatching && auto >= settings.stillWatching) { setAsking(true); return }
     try {
       const full = await jf.item(next.Id)
-      if (full.MediaSources?.[0]) onNext({ item: full, picked: defaults(full.MediaSources[0]), startSeconds: 0, queue })
+      const s = full.MediaSources?.[0]
+      if (s) onNext({ item: full, picked: ready ? { sourceId: s.Id, ...carryTracks(ready.source, picked, s) } : defaults(s), startSeconds: 0, queue, rate, auto })
+      else setError('Następny odcinek nie ma pliku.')
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
-  }, [jf, next, onExit, onNext, queue])
-
+  }, [jf, next, onExit, onNext, picked, queue, rate, ready, request.auto, settings.stillWatching])
   useEffect(() => { if (segment?.action === 'skip') seek(segment.end) }, [segment?.action, segment?.end, seek])
   useEffect(() => { Animated.timing(fade, { toValue: hud ? 1 : 0, duration: 280, useNativeDriver: true }).start() }, [fade, hud])
 
   useTVEventHandler((e) => {
-    if (panel || !e?.eventType || e.eventType === 'blur' || e.eventType === 'focus') return
-    if (e.eventType === 'playPause') { setPaused((p) => !p); wake(); return }
-    if (!hud && !segment) {
-      if (e.eventType === 'left') seek(time.current - 10)
-      if (e.eventType === 'right') seek(time.current + 10)
+    const type = e?.eventType
+    if (!type || type === 'blur' || type === 'focus' || asking) return
+    touched.current = true
+    if (panel) return
+    if (type === 'longLeft' || type === 'longRight') {
+      release()
+      if (e.eventKeyAction === 0 && (onBar.current || !hud)) {
+        setToBar(true)
+        const by = (type === 'longLeft' ? -2 : 2) * settings.step
+        hold.current = setInterval(() => nudge(by), 160)
+      }
+      return
     }
+    release()
+    if (type === 'playPause') { setPaused((p) => !p); wake(); return }
+    const side = type === 'left' || type === 'swipeLeft' ? -1 : type === 'right' || type === 'swipeRight' ? 1 : 0
+    // Machnięcie po ukrytym ekranie bywa przypadkowe, więc przewija dopiero na pasku. Zaczęte przewijanie trwa,
+    // nawet gdy pasek nie zdążył jeszcze przejąć fokusu.
+    if (side && (onBar.current || aim.current !== undefined || (!hud && !type.startsWith('swipe')))) {
+      if (!hud) setToBar(true)
+      nudge(side * settings.step)
+      return
+    }
+    if (!hud) setToBar(false)
+    // Wybranie „Pomiń czołówkę” nie ma wywoływać całego panelu.
+    if (!hud && segment && type === 'select') return
     wake()
   })
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (panel) setPanel(undefined)
+      if (asking) onExit()
+      else if (panel) setPanel(undefined)
+      else if (aim.current !== undefined) { clearTimeout(commit.current); aim.current = undefined; setTarget(undefined) }
       else if (visible && !paused) setVisible(false)
       else onExit()
       return true
     })
     return () => sub.remove()
-  }, [onExit, panel, paused, visible])
+  }, [asking, onExit, panel, paused, visible])
+
+  const source = useMemo(() => ready && {
+    url: ready.url, headers: jf.headers, startSeconds: ready.start, lossless: settings.lossless,
+    externalSubtitles: (ready.source.MediaStreams ?? []).filter((s) => s.Type === 'Subtitle' && s.IsExternal && playable(s))
+      .map((s) => ({ index: s.Index, url: jf.subtitleUrl(item.Id, ready.source.Id, s), format: subtitleFormat(s) })),
+  }, [item.Id, jf, ready])
 
   if (error) return <View style={s.black}><Message title="Nie udało się odtworzyć filmu" detail={error} action="Wróć" onPress={onExit} /></View>
   const streams = ready?.source.MediaStreams ?? []
   const position = (n?: number) => (n === undefined || n < 0 ? undefined : embeddedPosition(streams, n))
+  const look = settings.subtitles
+  const done = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPanel(undefined); wake() }
+  const go = (key: AnyPanel, label: string, note: string): Choice => ({ key, label, note, on: false, pick: () => setPanel(key) })
+  const choices = (p: AnyPanel): Choice[] => {
+    switch (p) {
+      case 'chapters': return chapterChoices(chapters, shownTime, done(seek))
+      case 'rate': return valueChoices(RATES, rate, done(setRate))
+      case 'subtitleDelay': return valueChoices(SUBTITLE_DELAYS, subtitleDelay, done(setSubtitleDelay))
+      case 'audioDelay': return valueChoices(AUDIO_DELAYS, audioDelay, done(setAudioDelay))
+      case 'size': return valueChoices(SIZES, look.size, done((size) => onSettings({ ...settings, subtitles: { ...look, size } })))
+      case 'more': return [
+        go('rate', 'Tempo', labelOf(RATES, rate)), go('size', 'Rozmiar napisów', labelOf(SIZES, look.size)),
+        go('subtitleDelay', 'Opóźnienie napisów', labelOf(SUBTITLE_DELAYS, subtitleDelay)), go('audioDelay', 'Opóźnienie dźwięku', labelOf(AUDIO_DELAYS, audioDelay)),
+      ]
+      default: return choicesFor(p, p === 'version' ? item.MediaSources ?? [] : ready ? [ready.source] : [], picked, done(setPicked))
+    }
+  }
   return (
     <View style={s.black}>
-      {ready && (
-        <KindaPlayer ref={player} style={StyleSheet.absoluteFill} source={{ url: ready.url, headers: jf.headers, startSeconds: ready.start }} paused={paused}
+      {source && (
+        <KindaPlayer ref={player} style={StyleSheet.absoluteFill} source={source} paused={paused || asking} rate={rate} subtitleDelay={subtitleDelay} audioDelay={audioDelay}
           audioPosition={position(picked.audio)} subtitlePosition={position(picked.subtitle)}
+          externalSubtitle={source.externalSubtitles.some((x) => x.index === picked.subtitle) ? picked.subtitle : undefined}
+          subtitleStyle={{ scale: subtitleScale[look.size], color: subtitleColor[look.color], box: look.background === 'box', bottom: hud ? 0.28 : subtitleMargin[look.position] }}
           onTime={(e) => { time.current = e.nativeEvent.time; setShownTime(e.nativeEvent.time) }}
           onTracks={(e) => { setFormat(e.nativeEvent.videoFormat); if (e.nativeEvent.duration > 0) setDuration(e.nativeEvent.duration) }}
           onStatus={(e) => {
             setState(e.nativeEvent.state)
             if (e.nativeEvent.state === 'error') setError(e.nativeEvent.message ?? 'Nieznany błąd odtwarzacza')
-            if (e.nativeEvent.state === 'ended') { if (hasNext && !stay) void goNext(); else onExit() }
+            if (e.nativeEvent.state === 'ended') { if (next && autoNext && !stay) void goNext(false); else onExit() }
           }} />
       )}
       <Animated.View style={[s.hud, { opacity: fade }]} pointerEvents={hud ? 'auto' : 'none'}>
         <View>
           <Text style={text.title}>{heading(item)}</Text>
-          <Text style={text.small}>{[episodeLabel(item), FORMATS[format], state === 'buffering' || state === 'loading' ? 'wczytuję…' : undefined].filter(Boolean).join('   ')}</Text>
+          <Text style={text.small}>{[episodeLabel(item), FORMATS[format], rate !== 1 ? labelOf(RATES, rate) : undefined, state === 'buffering' || state === 'loading' ? 'wczytuję…' : undefined].filter(Boolean).join('   ')}</Text>
         </View>
-        <View style={{ gap: u(26) }}>
-          <View style={s.line}>
-            <Text style={s.time}>{clock(shownTime)}</Text>
-            <View style={s.track}><View style={[s.fill, { width: `${duration ? Math.min(100, (shownTime / duration) * 100) : 0}%` }]} /></View>
-            <Text style={s.time}>{clock(duration)}</Text>
-          </View>
-          {hud && !segment && (
+        {hud && (
+          <View style={{ gap: u(26) }}>
+            <Scrubber time={shownTime} target={target} duration={duration} chapters={chapters} trickplay={trickplay} headers={jf.headers} autoFocus={toBar}
+              sheetUrl={(n) => jf.trickplayUrl(item.Id, ready!.source.Id, trickplay!, n)}
+              onFocus={() => { onBar.current = true }} onBlur={() => { onBar.current = false }} onPress={() => { if (aim.current !== undefined) land(); else setPaused(!paused) }} />
             <View style={s.controls}>
-              <Button autoFocus title={paused ? 'Odtwórz' : 'Pauza'} onPress={() => { setPaused(!paused); wake() }} />
-              <Button title="−10 s" onPress={() => { seek(time.current - 10); wake() }} />
-              <Button title="+30 s" onPress={() => { seek(time.current + 30); wake() }} />
+              <Button autoFocus={!toBar} title={paused ? 'Odtwórz' : 'Pauza'} onPress={() => { setPaused(!paused); wake() }} />
+              {next && <Button title="Następny odcinek" onPress={() => void goNext(true)} />}
               <View style={{ flex: 1 }} />
+              {chapters.length > 1 && <Button title="Rozdziały" onPress={() => setPanel('chapters')} />}
               <Button title="Napisy" onPress={() => setPanel('subtitle')} />
               <Button title="Dźwięk" onPress={() => setPanel('audio')} />
               {(item.MediaSources?.length ?? 0) > 1 && <Button title="Wersja" onPress={() => setPanel('version')} />}
+              <Button title="Więcej" onPress={() => setPanel('more')} />
             </View>
-          )}
-        </View>
+          </View>
+        )}
       </Animated.View>
-      {segment?.action === 'ask' && !panel && (
+      {segment?.action === 'ask' && !panel && !asking && target === undefined && (
         <Rise key={segment.type} axis="x" style={s.skip}>
           {offerNext
-            ? <><Button autoFocus title="Następny odcinek" onPress={goNext} /><Button title="Zostań na napisach" onPress={() => setStay(true)} /></>
+            ? <><Button autoFocus title="Następny odcinek" onPress={() => void goNext(true)} /><Button title="Zostań na napisach" onPress={() => setStay(true)} /></>
             : <Button autoFocus title={segmentLabel[segment.type]} onPress={() => seek(segment.end)} />}
         </Rise>
       )}
-      {panel && <Sheet title={panelTitle[panel]} choices={choicesFor(panel, panel === 'version' ? item.MediaSources ?? [] : ready ? [ready.source] : [], picked, (p) => { setPicked(p); setPanel(undefined) })} />}
+      {panel && <Sheet key={panel} title={TITLES[panel]} choices={choices(panel)} />}
+      {asking && (
+        <View style={[s.black, { zIndex: 20 }]}>
+          <Message title="Nadal oglądasz?" detail={next ? `Następny odcinek: ${episodeLabel(next) ?? next.Name}` : undefined} action="Oglądaj dalej" onPress={() => { setAsking(false); void goNext(true) }}>
+            <Button title="Wystarczy" onPress={onExit} />
+          </Message>
+        </View>
+      )}
     </View>
   )
 }
 const s = StyleSheet.create({
   black: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
   hud: { ...StyleSheet.absoluteFill, justifyContent: 'space-between', padding: edge, paddingVertical: u(60), backgroundColor: 'rgba(0,0,0,0.38)' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: u(26) },
-  time: { ...text.strong, fontVariant: ['tabular-nums'] },
-  track: { flex: 1, height: u(9), borderRadius: u(5), overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.3)' },
-  fill: { height: '100%', backgroundColor: ink },
   controls: { flexDirection: 'row', gap: u(18) },
-  skip: { position: 'absolute', right: edge, bottom: u(230), flexDirection: 'row', gap: u(18) },
+  skip: { position: 'absolute', right: edge, bottom: u(280), flexDirection: 'row', gap: u(18) },
 })

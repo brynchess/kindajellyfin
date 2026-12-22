@@ -16,8 +16,8 @@ type Panel = 'sort' | 'quality' | 'genre' | 'state'
 const panelTitle: Record<Panel, string> = { sort: 'Kolejność', quality: 'Obraz, dźwięk i napisy', genre: 'Gatunek', state: 'Pokaż' }
 type Filters = Pick<BrowseQuery, 'sort' | 'genre' | 'state' | 'quality'>
 
-/** Cała biblioteka z filtrami albo, bez `view`, szukanie we wszystkich bibliotekach. */
-export function Library({ jf, view, active, setArt, onOpen }: { jf: Jellyfin; view?: Item; active: boolean; setArt: (a: Art) => void; onOpen: (id: string) => void }) {
+/** Cała biblioteka z filtrami albo filmografia osoby (`person`), albo, bez nich, szukanie we wszystkich bibliotekach. */
+export function Library({ jf, view, person, active, setArt, onOpen }: { jf: Jellyfin; view?: Item; person?: Item; active: boolean; setArt: (a: Art) => void; onOpen: (id: string) => void }) {
   const [filters, setFilters] = useState<Filters>({ sort: 'name' })
   const [typed, setTyped] = useState('')
   const [search, setSearch] = useState('')
@@ -53,10 +53,10 @@ export function Library({ jf, view, active, setArt, onOpen }: { jf: Jellyfin; vi
   useEffect(() => {
     setItems([]); setProgress({ seen: 0 }); setError('')
     working.current = undefined
-    run.current = view || search ? new Browser(jf, { view, search: search || undefined, ...filters }) : undefined
+    run.current = view || person || search ? new Browser(jf, { view, person: person?.Id, search: search || undefined, ...filters }) : undefined
     if (run.current) void more(); else setBusy(false)
     return () => { run.current = undefined }
-  }, [filters, jf, more, search, view])
+  }, [filters, jf, more, person, search, view])
   useEffect(() => {
     const t = setTimeout(() => setSearch(typed.trim().length > 1 ? typed.trim() : ''), 400)
     return () => clearTimeout(t)
@@ -80,6 +80,7 @@ export function Library({ jf, view, active, setArt, onOpen }: { jf: Jellyfin; vi
     return () => sub.remove()
   }, [panel])
 
+  const files = !!view && view.CollectionType !== 'boxsets' // kolekcje i osoby nie mają własnych plików
   const open = useCallback((i: Item) => onOpen(i.Id), [onOpen])
   const bySeason = Browser.bySeason({ view, ...filters })
   const set = (f: Filters) => { setFilters((now) => ({ ...now, ...f })); setPanel(undefined) }
@@ -102,22 +103,22 @@ export function Library({ jf, view, active, setArt, onOpen }: { jf: Jellyfin; vi
     <View style={{ flex: 1 }}>
       <View style={s.head}>
         <View style={s.title}>
-          <Text style={text.title}>{view?.Name ?? 'Szukaj'}</Text>
+          <Text style={text.title}>{view?.Name ?? person?.Name ?? 'Szukaj'}</Text>
           <Text style={text.small}>{status}</Text>
         </View>
         <TVFocusGuideView autoFocus style={s.tools}>
-          {view ? (
+          {view || person ? (
             <>
               {!bySeason && <Button autoFocus detail="Kolejność" title={sortLabel[filters.sort ?? 'name']} onTarget={remember} onPress={() => setPanel('sort')} />}
-              <Button detail="Jakość" title={filters.quality ? qualityLabel[filters.quality] : 'Wszystko'} onTarget={remember} onPress={() => setPanel('quality')} />
-              {!!genres.length && <Button detail="Gatunek" title={filters.genre ?? 'Wszystkie'} onTarget={remember} onPress={() => setPanel('genre')} />}
+              {files && <Button detail="Jakość" title={filters.quality ? qualityLabel[filters.quality] : 'Wszystko'} onTarget={remember} onPress={() => setPanel('quality')} />}
+              {files && !!genres.length && <Button detail="Gatunek" title={filters.genre ?? 'Wszystkie'} onTarget={remember} onPress={() => setPanel('genre')} />}
               <Button detail="Pokaż" title={filters.state ? stateLabel[filters.state] : 'Wszystko'} onTarget={remember} onPress={() => setPanel('state')} />
             </>
           ) : <TextInput style={s.input} value={typed} onChangeText={setTyped} placeholder="Tytuł filmu lub serialu" placeholderTextColor={soft} autoCorrect={false} hasTVPreferredFocus />}
         </TVFocusGuideView>
       </View>
       {error && !items.length ? <Message title="Nie udało się wczytać listy" detail={error} action="Spróbuj ponownie" onPress={more} />
-        : !busy && !items.length ? <Text style={[text.body, s.empty]}>{view ? 'Nic nie pasuje do wybranych filtrów.' : search ? `Nic nie pasuje do „${search}”.` : 'Wpisz co najmniej dwie litery.'}</Text>
+        : !busy && !items.length ? <Text style={[text.body, s.empty]}>{view || person ? 'Nic nie pasuje do wybranych filtrów.' : search ? `Nic nie pasuje do „${search}”.` : 'Wpisz co najmniej dwie litery.'}</Text>
         : (
           <TVFocusGuideView autoFocus style={{ flex: 1 }}>
             <FlatList data={items} numColumns={COLUMNS} keyExtractor={(i) => i.Id} showsVerticalScrollIndicator={false} contentContainerStyle={s.grid} columnWrapperStyle={{ gap: GAP }}
