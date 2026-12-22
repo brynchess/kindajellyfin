@@ -41,11 +41,11 @@ Gdy coś nie działa, dopisz pod punktem tytuł pliku i co się stało.
 
 ## 2. Obraz i dźwięk
 Pliki znajdziesz tak: biblioteka → Jakość. Nazwa formatu jest w szczegółach filmu i pod tytułem w odtwarzaczu.
-- [ ] Dolby Vision, profil 8: telewizor przełącza się na Dolby Vision, kolory są normalne
-- [ ] Dolby Vision, profil 7 (remuxy): to samo, bez zielonego lub fioletowego obrazu
-- [ ] HDR10 lub HDR10+: telewizor przełącza się na HDR
-- [ ] Dolby Atmos z pliku WEB-DL: soundbar pokazuje Atmos
-- [ ] Dolby TrueHD: jest dźwięk wielokanałowy (kanały sufitowe na razie nie zadziałają)
+- [x] Dolby Vision, profil 8: telewizor przełącza się na Dolby Vision, kolory są normalne
+- [x] Dolby Vision, profil 7 (remuxy): to samo, bez zielonego lub fioletowego obrazu
+- [x] HDR10 lub HDR10+: telewizor przełącza się na HDR
+- [x] Dolby Atmos z pliku WEB-DL: soundbar pokazuje Atmos
+- [x] Dolby TrueHD: jest dźwięk wielokanałowy (kanały sufitowe na razie nie zadziałają)
 - [ ] TrueHD z włączonym „Dźwięk bezstratny”: nadal wielokanałowy, nie stereo
 
 ## 3. Napisy
