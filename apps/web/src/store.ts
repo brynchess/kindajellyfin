@@ -1,6 +1,6 @@
 import { readSettings, type Device, type Jellyfin, type Session, type Settings } from '@kinda/core'
 
-export const version = '0.1.0'
+export const version = '0.1.1'
 /** Profile domowników w pamięci tej przeglądarki, razem z tokenami. */
 export type Profile = Session & { key: string }
 
