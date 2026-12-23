@@ -40,3 +40,13 @@ for name, w, h in [('shelf', 1920, 720), ('shelf2x', 3840, 1440), ('shelf-wide',
     im = back(w, h).convert('RGBA')
     im.alpha_composite(jelly(w, h, int(h * 0.55)))
     im.convert('RGB').save(OUT / f'{name}.png', optimize=True)
+
+# Android TV wyświetla baner zamiast nazwy aplikacji.
+from PIL import ImageFont
+for name, w, h, size in [('android-icon', 512, 512, 310), ('android-banner', 320, 180, 90)]:
+    im = back(w, h).convert('RGBA')
+    im.alpha_composite(jelly(w, h, size), (0, -20 if w == 320 else 0))
+    if w == 320:
+        font = ImageFont.truetype(str(OUT / 'fonts/KindaBold.ttf'), 26)
+        ImageDraw.Draw(im).text((160, 143), 'kindajellyfin', font=font, anchor='mm', fill=INK)
+    im.convert('RGB').save(OUT / f'{name}.png', optimize=True)

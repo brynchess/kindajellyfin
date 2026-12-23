@@ -12,16 +12,27 @@
         "NSLocalNetworkUsageDescription": "Łączy się z Twoim serwerem Jellyfin w sieci domowej."
       }
     },
-    "android": { "package": "app.kindajellyfin.tv" },
+    "android": {
+      "package": "app.kindajellyfin.tv",
+      "versionCode": 1,
+      "icon": "./assets/android-icon.png",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE"
+      ]
+    },
     "plugins": [
-      ["@react-native-tvos/config-tv", { "isTV": true, "appleTVImages": {
+      ["@react-native-tvos/config-tv", { "isTV": true, "androidTVBanner": "./assets/android-banner.png", "appleTVImages": {
         "iconLayers": { "front": "./assets/icon-front.png", "back": "./assets/icon-back.png" },
         "iconSmallLayers": { "front": "./assets/small-front.png", "back": "./assets/small-back.png" },
         "iconSmall2xLayers": { "front": "./assets/small2x-front.png", "back": "./assets/small2x-back.png" },
         "topShelf": "./assets/shelf.png", "topShelf2x": "./assets/shelf2x.png",
         "topShelfWide": "./assets/shelf-wide.png", "topShelfWide2x": "./assets/shelf-wide2x.png"
       } }],
-      ["expo-build-properties", { "ios": { "deploymentTarget": "17.4", "useFrameworks": "dynamic", "enableSceneSupport": true } }],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true }, "ios": { "deploymentTarget": "17.4", "useFrameworks": "dynamic", "enableSceneSupport": true } }],
       "expo-secure-store"
     ]
   }

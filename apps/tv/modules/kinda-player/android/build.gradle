@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.kindajellyfin.player'
+version = '1.0.0'
+
+android {
+  namespace 'app.kindajellyfin.player'
+  defaultConfig { versionName '1.0.0' }
+}
+
+dependencies {
+  def media3 = '1.10.1'
+  implementation "androidx.media3:media3-exoplayer:$media3"
+  implementation "androidx.media3:media3-exoplayer-hls:$media3"
+  implementation "androidx.media3:media3-ui:$media3"
+}

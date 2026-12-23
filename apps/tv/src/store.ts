@@ -46,6 +46,7 @@ export async function forgetProfile(key: string) {
 
 /** Ekran główny Apple TV pokazuje profil otwarty ostatnio. */
 export async function saveShelf(jf: Jellyfin, look: ShelfLook) {
+  if (!KindaShelf) return
   const shelf = shelfFor(jf, profileKey(jf), look)
   await SecureStore.setItemAsync('shelf', profileKey(jf))
   KindaShelf?.save(shelf ? JSON.stringify(shelf) : null)

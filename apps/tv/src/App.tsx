@@ -1,7 +1,7 @@
 import { defaults, defaultSettings, defaultTone, Jellyfin, readShelfLink, toSeconds, type Art, type Device, type Item, type Settings, type ShelfLink, type UserConfig } from '@kinda/core'
 import { useFonts } from 'expo-font'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, BackHandler, Linking, StyleSheet, TVEventControl, View } from 'react-native'
+import { AppState, BackHandler, Linking, Platform, StyleSheet, TVEventControl, View } from 'react-native'
 import { Details } from './Details'
 import { Home } from './Home'
 import { Library } from './Library'
@@ -109,6 +109,7 @@ export function App() {
   const root = !stack.length && !jf && !(adding && people?.length)
   useEffect(() => {
     // Na ekranie głównym przycisk Wstecz ma wyjść z aplikacji, tak jak wymaga tego tvOS.
+    if (Platform.OS !== 'ios') return
     if (root) TVEventControl.disableTVMenuKey(); else TVEventControl.enableTVMenuKey()
   }, [root])
   // Zapis raz, na samym początku: później dodane obsługi (odtwarzacz, panele) mają wtedy pierwszeństwo.

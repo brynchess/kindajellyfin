@@ -1,6 +1,6 @@
 import { ACTIONS, BACKGROUNDS, COLORS, labelOf, languageCode, LANGUAGES, MODES, POSITIONS, SEGMENTS, SHELF, SIZES, STEPS, STILL, subtitleColor, subtitleScale, valueChoices, YES_NO, type Choice, type Jellyfin, type Settings, type UserConfig } from '@kinda/core'
 import { useEffect, useRef, useState } from 'react'
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { BackHandler, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Sheet } from './Sheet'
 import { version } from './store'
 import { dark, edge, glass, ink, text, u } from './theme'
@@ -46,11 +46,11 @@ export function SettingsScreen({ jf, settings, onSettings, config, onConfig }: P
     { title: 'Odtwarzanie', lines: [
       line('Krok przewijania', STEPS, settings.step, (step) => local({ step })),
       line('„Nadal oglądasz?”', STILL, settings.stillWatching, (stillWatching) => local({ stillWatching })),
-      line('Dźwięk bezstratny', YES_NO, settings.lossless, (lossless) => local({ lossless }), 'TrueHD i DTS jako wielokanałowy PCM. Wymaga soundbara z eARC; bez niego dźwięk spadnie do stereo.'),
+      ...(Platform.OS === 'ios' ? [line('Dźwięk bezstratny', YES_NO, settings.lossless, (lossless) => local({ lossless }), 'TrueHD i DTS jako wielokanałowy PCM. Wymaga soundbara z eARC; bez niego dźwięk spadnie do stereo.')] : []),
     ] },
-    { title: 'Ekran główny Apple TV', note: 'Podpowiedzi widać, gdy kindajellyfin stoi w górnym rzędzie aplikacji. Pokazują profil otwarty ostatnio.', lines: [
+    ...(Platform.OS === 'ios' ? [{ title: 'Ekran główny Apple TV', note: 'Podpowiedzi widać, gdy kindajellyfin stoi w górnym rzędzie aplikacji. Pokazują profil otwarty ostatnio.', lines: [
       line('Podpowiedzi', SHELF, settings.shelf, (shelf) => local({ shelf })),
-    ] },
+    ] }] : []),
   ]
   return (
     <View style={{ flex: 1 }}>

@@ -3,7 +3,7 @@ import { Image } from 'expo-image'
 import { useKeepAwake } from 'expo-keep-awake'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, BackHandler, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
+import { Animated, AppState, BackHandler, Platform, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import { KindaPlayer, type PlayerHandle, type PlayerState } from '../modules/kinda-player/src'
 import { AudioLines, Back, Captions, Forward, Layers, ListVideo, Next, Pause, Play, Sliders } from './icons'
 import { Scrubber } from './Scrubber'
@@ -17,6 +17,14 @@ type Ready = { source: MediaSource; url: string; session: string; start: number 
 type AnyPanel = Panel | 'chapters' | 'more' | 'rate' | 'subtitleDelay' | 'audioDelay' | 'size'
 const TITLES: Record<AnyPanel, string> = { ...panelTitle, chapters: 'Rozdziały', more: 'Więcej', rate: 'Tempo', subtitleDelay: 'Opóźnienie napisów', audioDelay: 'Opóźnienie dźwięku', size: 'Rozmiar napisów' }
 const FORMATS: Record<string, string> = { dolbyVision: 'Dolby Vision', hdr10: 'HDR10', hdr10Plus: 'HDR10+', hlg: 'HLG' }
+// Po błędzie dekodera prosimy Jellyfin o zgodny strumień HLS z wybraną ścieżką i wtopionymi napisami.
+const compatibleProfile = {
+  ...nativePlayerProfile, DirectPlayProfiles: [],
+  TranscodingProfiles: nativePlayerProfile.TranscodingProfiles.map((p) => ({
+    ...p, VideoCodec: 'h264', AudioCodec: 'aac', MaxAudioChannels: '2',
+  })),
+  SubtitleProfiles: [],
+}
 type Props = {
   jf: Jellyfin; request: PlayRequest; settings: Settings; autoNext: boolean
   onSettings: (s: Settings) => void; onExit: () => void; onNext: (p: PlayRequest) => void
@@ -29,6 +37,10 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
   const time = useRef(request.startSeconds)
   const [shownTime, setShownTime] = useState(request.startSeconds)
   const [picked, setPicked] = useState(request.picked)
+  const [failedSource, setFailedSource] = useState<string>()
+  const fallback = failedSource !== undefined && failedSource === picked.sourceId
+  const serverAudio = fallback ? picked.audio : undefined
+  const serverSubtitle = fallback ? picked.subtitle : undefined
   const [ready, setReady] = useState<Ready>()
   const [segments, setSegments] = useState<Segment[]>([])
   const [state, setState] = useState<PlayerState>('loading')
@@ -108,7 +120,8 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
   useEffect(() => {
     let live = true
     setReady(undefined); setError('')
-    jf.playbackInfo(item.Id, nativePlayerProfile, { sourceId: picked.sourceId, audio: picked.audio, subtitle: picked.subtitle, startSeconds: time.current }).then((info) => {
+    setState('loading')
+    jf.playbackInfo(item.Id, fallback ? compatibleProfile : nativePlayerProfile, { help: fallback ? 2 : 0, sourceId: picked.sourceId, audio: picked.audio, subtitle: picked.subtitle, startSeconds: time.current }).then((info) => {
       const source = info.MediaSources.find((s) => s.Id === picked.sourceId) ?? info.MediaSources[0]
       const url = source && jf.streamUrl(item.Id, source, info.PlaySessionId)
       if (!live) return
@@ -116,7 +129,7 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
       else setError('Serwer nie znalazł sposobu na odtworzenie tego pliku.')
     }).catch((e: Error) => { if (live) setError(e.message) })
     return () => { live = false }
-  }, [jf, item.Id, picked.sourceId])
+  }, [jf, item.Id, picked.sourceId, fallback, serverAudio, serverSubtitle])
 
   useEffect(() => { jf.segments(item.Id).then(setSegments).catch(() => {}) }, [jf, item.Id])
   useEffect(() => { wake() }, [item.Id, loading, wake])
@@ -138,7 +151,11 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
     }).catch(() => {}) // brak sieci nie może zatrzymać filmu
     void send('start')
     const t = setInterval(() => void send('progress'), 10_000)
-    return () => { clearInterval(t); void send('stop') }
+    return () => {
+      clearInterval(t)
+      void send('stop')
+      if (Platform.OS === 'android' && !ready.source.SupportsDirectPlay) void jf.stopEncoding(ready.session).catch(() => {})
+    }
   }, [jf, item.Id, ready])
 
   const goNext = useCallback(async (byHand: boolean) => {
@@ -155,6 +172,14 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
   useEffect(() => { if (segment?.action === 'skip') seek(segment.end) }, [segment?.action, segment?.end, seek])
   useEffect(() => { Animated.timing(fade, { toValue: hud ? 1 : 0, duration: 280, useNativeDriver: true }).start() }, [fade, hud])
 
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') setPaused(true)
+    })
+    return () => sub.remove()
+  }, [])
+
   useTVEventHandler((e) => {
     const type = e?.eventType
     if (!type || type === 'blur' || type === 'focus' || asking) return
@@ -170,6 +195,12 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
       return
     }
     release()
+    if (Platform.OS === 'android') {
+      if (e.eventKeyAction === 0) return
+      if (type === 'stop') return onExit()
+      if (type === 'play' || type === 'pause') { setPaused(type === 'pause'); wake(); return }
+      if (type === 'rewind' || type === 'fastForward') return nudge((type === 'rewind' ? -1 : 1) * settings.step)
+    }
     if (type === 'playPause') { setPaused((p) => !p); wake(); return }
     const side = type === 'left' || type === 'swipeLeft' ? -1 : type === 'right' || type === 'swipeRight' ? 1 : 0
     // Machnięcie po ukrytym ekranie bywa przypadkowe, więc przewija dopiero na pasku. Zaczęte przewijanie trwa,
@@ -198,9 +229,9 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
 
   const source = useMemo(() => ready && {
     url: ready.url, headers: jf.headers, startSeconds: ready.start, lossless: settings.lossless,
-    externalSubtitles: (ready.source.MediaStreams ?? []).filter((s) => s.Type === 'Subtitle' && s.IsExternal && playable(s))
+    externalSubtitles: (fallback ? [] : ready.source.MediaStreams ?? []).filter((s) => s.Type === 'Subtitle' && s.IsExternal && playable(s))
       .map((s) => ({ index: s.Index, url: jf.subtitleUrl(item.Id, ready.source.Id, s), format: subtitleFormat(s) })),
-  }, [item.Id, jf, ready])
+  }, [item.Id, jf, ready, fallback])
 
   if (error) return <View style={s.black}><Message title="Nie udało się odtworzyć filmu" detail={error} action="Wróć" onPress={onExit} /></View>
   const streams = ready?.source.MediaStreams ?? []
@@ -217,7 +248,7 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
       case 'size': return valueChoices(SIZES, look.size, done((size) => onSettings({ ...settings, subtitles: { ...look, size } })))
       case 'more': return [
         go('rate', 'Tempo', labelOf(RATES, rate)), go('size', 'Rozmiar napisów', labelOf(SIZES, look.size)),
-        go('subtitleDelay', 'Opóźnienie napisów', labelOf(SUBTITLE_DELAYS, subtitleDelay)), go('audioDelay', 'Opóźnienie dźwięku', labelOf(AUDIO_DELAYS, audioDelay)),
+        ...(Platform.OS === 'ios' ? [go('subtitleDelay', 'Opóźnienie napisów', labelOf(SUBTITLE_DELAYS, subtitleDelay)), go('audioDelay', 'Opóźnienie dźwięku', labelOf(AUDIO_DELAYS, audioDelay))] : []),
       ]
       default: return choicesFor(p, p === 'version' ? item.MediaSources ?? [] : ready ? [ready.source] : [], picked, done(setPicked))
     }
@@ -226,13 +257,17 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
     <View style={s.black}>
       {source && (
         <KindaPlayer ref={player} style={StyleSheet.absoluteFill} source={source} paused={paused || asking} rate={rate} subtitleDelay={subtitleDelay} audioDelay={audioDelay}
-          audioPosition={position(picked.audio)} subtitlePosition={position(picked.subtitle)}
+          audioPosition={fallback ? undefined : position(picked.audio)} subtitlePosition={fallback ? undefined : position(picked.subtitle)}
           externalSubtitle={source.externalSubtitles.some((x) => x.index === picked.subtitle) ? picked.subtitle : undefined}
           subtitleStyle={{ scale: subtitleScale[look.size], color: subtitleColor[look.color], box: look.background === 'box', bottom: hud ? 0.28 : subtitleMargin[look.position] }}
           onTime={(e) => { time.current = e.nativeEvent.time; setShownTime(e.nativeEvent.time) }}
           onTracks={(e) => { setFormat(e.nativeEvent.videoFormat); if (e.nativeEvent.duration > 0) setDuration(e.nativeEvent.duration) }}
           onStatus={(e) => {
             setState(e.nativeEvent.state)
+            if (e.nativeEvent.state === 'error' && Platform.OS === 'android' && !fallback && /DECOD|FORMAT|PARSING|UNSUPPORTED|AUDIO_TRACK/.test(e.nativeEvent.message ?? '')) {
+              setFailedSource(picked.sourceId)
+              return
+            }
             if (e.nativeEvent.state === 'error') setError(e.nativeEvent.message ?? 'Nieznany błąd odtwarzacza')
             if (e.nativeEvent.state === 'ended') { if (next && autoNext && !stay) void goNext(false); else onExit() }
           }} />
@@ -241,7 +276,7 @@ export function PlayerScreen({ jf, request, settings, autoNext, onSettings, onEx
         <LinearGradient colors={['rgba(0,0,0,0.6)', 'transparent', 'transparent', 'rgba(0,0,0,0.87)']} locations={[0, 0.22, 0.5, 1]} style={StyleSheet.absoluteFill} />
         <View style={s.head}>
           <Text style={text.title}>{heading(item)}</Text>
-          <Text style={text.small}>{[episodeLabel(item), FORMATS[format], rate !== 1 ? labelOf(RATES, rate) : undefined, state === 'buffering' || state === 'loading' ? 'wczytuję…' : undefined].filter(Boolean).join('   ')}</Text>
+          <Text style={text.small}>{[episodeLabel(item), fallback ? 'Tryb zgodności' : FORMATS[format], rate !== 1 ? labelOf(RATES, rate) : undefined, state === 'buffering' || state === 'loading' ? 'wczytuję…' : undefined].filter(Boolean).join('   ')}</Text>
         </View>
         {(hud || controls) && (
           <Animated.View style={[s.bottom, { transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [u(42), 0] }) }] }]}>
