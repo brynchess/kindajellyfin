@@ -365,9 +365,11 @@ function Subtitles({ jf, itemId, sourceId, index, pgs, video, delay, style, box 
 
   useEffect(() => {
     let live = true, frame = 0, dispose = () => {}
+    const abort = new AbortController()
     const fail = () => { if (live) setState('failed') }
     if (pgs) {
       Promise.all([import('libpgs'), import('libpgs/dist/libpgs.worker.js?url')]).then(async ([{ PgsRenderer }, worker]) => {
+        await jf.pgsReady(itemId, sourceId, index, abort.signal)
         if (!live) return
         const surface = canvas.current!.appendChild(document.createElement('canvas'))
         const r = new PgsRenderer({ video: video.current!, canvas: surface, workerUrl: worker.default, subUrl: jf.pgsUrl(itemId, sourceId, index), timeOffset: -late.current })
@@ -377,7 +379,7 @@ function Subtitles({ jf, itemId, sourceId, index, pgs, video, delay, style, box 
         if (live) setState('ready')
       }).catch(fail)
     } else {
-      jf.cues(itemId, sourceId, index).then((cues) => {
+      jf.cues(itemId, sourceId, index, abort.signal).then((cues) => {
         if (!live) return
         setState('ready')
         let shown = ''
@@ -390,7 +392,7 @@ function Subtitles({ jf, itemId, sourceId, index, pgs, video, delay, style, box 
         tick()
       }).catch(fail)
     }
-    return () => { live = false; cancelAnimationFrame(frame); dispose() }
+    return () => { live = false; abort.abort(); cancelAnimationFrame(frame); dispose() }
   }, [jf, itemId, sourceId, index, pgs, video])
 
   const lines = (top: boolean) => now.filter((c) => !!c.top === top)

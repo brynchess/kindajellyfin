@@ -27,6 +27,10 @@ export const serverCandidates = (raw: string): string[] => {
   return httpFirst ? [`http://${s}`, `https://${s}`] : [`https://${s}`, `http://${s}`]
 }
 
+// Tak odpowiada proxy, któremu znudziło się czekanie; sam Jellyfin pracuje wtedy dalej.
+const TIRED = new Set([502, 503, 504, 524])
+const PATIENCE = 15 * 60_000
+
 // Listy bez MediaSources: opis plików wielokrotnie powiększa odpowiedź, a czyta go dopiero ekran szczegółów.
 const LIST = { fields: 'Overview,Genres', imageTypeLimit: 1, enableImageTypes: 'Primary,Backdrop' }
 
@@ -67,12 +71,13 @@ export class Jellyfin {
     return this.server + path + (q ? (path.includes('?') ? '&' : '?') + q : '')
   }
 
-  private async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, query?: Query, body?: unknown, keepalive?: boolean): Promise<T> {
+  private async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, query?: Query, body?: unknown, keepalive?: boolean, signal?: AbortSignal): Promise<T> {
     const res = await fetch(this.url(path, query), {
       method,
       headers: { ...this.headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       ...(keepalive ? { keepalive } : {}),
+      ...(signal ? { signal } : {}),
     })
     if (!res.ok) throw new ApiError(res.status, path)
     const text = await res.text()
@@ -172,10 +177,35 @@ export class Jellyfin {
   stopEncoding(playSessionId: string) { return this.call<void>('DELETE', '/Videos/ActiveEncodings', { deviceId: this.device.id, playSessionId }, undefined, true) }
   /** Adres z tokenem, dla miejsc, w których przeglądarka nie pozwala dodać nagłówka, np. obrazków. */
   signed(url: string) { return this.session ? `${url}${url.includes('?') ? '&' : '?'}ApiKey=${encodeURIComponent(this.session.token)}` : url }
+  /**
+   * Pierwsza prośba o napisy z filmu każe Jellyfinowi przeczytać cały plik, co trwa nawet kilka minut. Gdy proxy po drodze
+   * przerwie czekanie, prosimy ponownie: serwer nie zaczyna od nowa, tylko odpowiada po skończeniu poprzedniej pracy.
+   */
+  private async patiently<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const until = Date.now() + PATIENCE
+    for (;;) {
+      try { return await ask() } catch (e) {
+        if (!(e instanceof ApiError) || !TIRED.has(e.status) || signal?.aborted || Date.now() > until) throw e
+      }
+      await new Promise((done) => setTimeout(done, 2000))
+      signal?.throwIfAborted()
+    }
+  }
   /** Napisy tekstowe dowolnego formatu, zamienione przez serwer na listę kwestii. */
-  async cues(itemId: string, sourceId: string, index: number): Promise<Cue[]> {
-    const r = await this.call<{ TrackEvents?: { StartPositionTicks: number; EndPositionTicks: number; Text: string }[] }>('GET', `/Videos/${itemId}/${sourceId}/Subtitles/${index}/0/Stream.js`)
+  async cues(itemId: string, sourceId: string, index: number, signal?: AbortSignal): Promise<Cue[]> {
+    // „json”, a nie równoważne „js”: proxy biorą .js za plik strony i czekają na niego krócej.
+    const path = `/Videos/${itemId}/${sourceId}/Subtitles/${index}/0/Stream.json`
+    const r = await this.patiently(() => this.call<{ TrackEvents?: { StartPositionTicks: number; EndPositionTicks: number; Text: string }[] }>('GET', path, undefined, undefined, undefined, signal), signal)
     return (r.TrackEvents ?? []).map((e) => ({ start: toSeconds(e.StartPositionTicks), end: toSeconds(e.EndPositionTicks), ...cleanCue(e.Text) })).filter((c) => c.text).sort((a, b) => a.start - b.start)
+  }
+  /** Czeka, aż serwer wyciągnie napisy PGS; bierze tylko pierwszy bajt, bo resztę pobiera rysujący je moduł. */
+  pgsReady(itemId: string, sourceId: string, index: number, signal?: AbortSignal): Promise<void> {
+    const url = this.pgsUrl(itemId, sourceId, index)
+    return this.patiently(async () => {
+      const res = await fetch(url, { headers: { ...this.headers, Range: 'bytes=0-0' }, signal })
+      void res.body?.cancel().catch(() => {})
+      if (!res.ok) throw new ApiError(res.status, url)
+    }, signal)
   }
   pgsUrl(itemId: string, sourceId: string, index: number) { return this.url(`/Videos/${itemId}/${sourceId}/Subtitles/${index}/0/Stream.pgssub`) }
 }
