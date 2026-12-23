@@ -1,0 +1,33 @@
+name: Android TV APK
+on:
+  push:
+    branches: [main]
+    paths: ['.github/android-tv.sha256']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sprawdź podpisany APK i dołącz do istniejącego wydania
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          read -r digest name < .github/android-tv.sha256
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$name" =~ ^kindajellyfin-android-tv-([0-9]+\.[0-9]+\.[0-9]+)\.apk$ ]]
+          release="v${BASH_REMATCH[1]}"
+          ref="refs/tags/apk-transfer-$digest"
+          git fetch --no-tags origin "$ref:$ref"
+          git cat-file blob "$ref" > "$name"
+          sha256sum --check .github/android-tv.sha256
+          gh release upload "$release" "$name"
+          gh release download "$release" --pattern "$name" --dir verify
+          (cd verify && sha256sum --check ../.github/android-tv.sha256)
+          git push origin ":$ref"
