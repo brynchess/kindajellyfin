@@ -10,6 +10,7 @@ COPY apps/web apps/web
 RUN npm test && npm run build -w @kinda/web
 
 FROM nginx:alpine
+RUN apk add --no-cache --upgrade "busybox>=1.37.0-r34"
 COPY apps/web/docker/default.conf /etc/nginx/conf.d/default.conf
 COPY --chmod=755 apps/web/docker/jellyfin.sh /docker-entrypoint.d/40-jellyfin.sh
 COPY --from=build --chmod=a+rX /app/apps/web/dist /usr/share/nginx/html

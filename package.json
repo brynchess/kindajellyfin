@@ -11,6 +11,9 @@
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "overrides": {
+    "css-select": "7.0.0",
+    "domutils": "4.1.0",
+    "node-forge": "1.5.0",
     "react-native": "npm:react-native-tvos@0.86.3-0"
   }
 }
