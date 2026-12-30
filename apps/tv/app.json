@@ -2,7 +2,7 @@
   "expo": {
     "name": "kindajellyfin",
     "slug": "kindajellyfin",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "scheme": "kindajellyfin",
     "userInterfaceStyle": "dark",
     "ios": {
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "app.kindajellyfin.tv",
-      "versionCode": 1,
+      "versionCode": 2,
       "icon": "./assets/android-icon.png",
       "allowBackup": false,
       "blockedPermissions": [

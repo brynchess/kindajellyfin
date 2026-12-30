@@ -11,8 +11,14 @@ repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 tmp="$(mktemp -d)"
 git clone -q --no-local --single-branch "$repo" "$tmp/public"
 cd "$tmp/public"
-# Publiczna historia zaczyna się od tego commita.
-git replace --graft 1dbb2a92d3b78cd5b4d6b075e8bfdfdc6d088fb9
+# Tylko stara kopia zawiera historię sprzed pierwszego publicznego commita.
+legacy=1dbb2a92d3b78cd5b4d6b075e8bfdfdc6d088fb9
+if git cat-file -e "$legacy" 2>/dev/null && git merge-base --is-ancestor "$legacy" HEAD; then
+  git replace --graft "$legacy"
+elif ! git merge-base --is-ancestor a563b748d01441bcc598a389629ad09e2e1d6aee HEAD; then
+  echo "Nieznana historia repozytorium, przerywam." >&2
+  exit 1
+fi
 mail="$login@users.noreply.github.com"
 # Ta sama historia daje zawsze te same skróty commitów, więc kolejne wysyłki są zwykłym dopisaniem.
 FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f \
